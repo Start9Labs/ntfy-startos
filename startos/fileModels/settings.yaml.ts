@@ -27,8 +27,8 @@ const shape = z.looseObject({
   'web-push-private-key': z.string(),
 
   // --- Tier 2: we override upstream (seeded on install) ---
-  // Upstream default: 3h. We match cache-duration so attachments don't expire
-  // before the message that links them.
+  // Upstream default: 3h. Kept equal to cache-duration (by init and Configure)
+  // so attachments don't expire before the message that links them.
   'attachment-expiry-duration': z.string().catch('12h'),
   // Upstream default: none. ntfy refuses to start with partial web-push config,
   // so we provide a placeholder email to satisfy it — users override via Configure.
@@ -36,6 +36,8 @@ const shape = z.looseObject({
 
   // --- Tier 3: upstream defaults kept (absent in file → ntfy uses its own) ---
   'base-url': z.string().optional().catch(undefined),
+  // Absent serves the web app at /; 'disable' turns it off (Configure).
+  'web-root': z.string().optional().catch(undefined),
   'enable-signup': z.boolean().optional().catch(undefined),
   'attachment-file-size-limit': z.string().optional().catch(undefined),
   'attachment-total-size-limit': z.string().optional().catch(undefined),

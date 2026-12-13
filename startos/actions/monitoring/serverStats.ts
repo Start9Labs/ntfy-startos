@@ -1,7 +1,21 @@
-import { settingsYaml } from '../../fileModels/settings.yaml'
 import { i18n } from '../../i18n'
 import { sdk } from '../../sdk'
-import { adminAuth, attachmentDir, withMainSub } from '../../utils'
+import { listUsers, metricsListen, uiPort } from '../../utils'
+
+// A plain (unlabelled) Prometheus sample: `name value`.
+function parseMetric(text: string, name: string): number | null {
+  const match = text.match(new RegExp(`^${name}\\s+(\\S+)`, 'm'))
+  const n = match ? parseFloat(match[1]) : NaN
+  return Number.isFinite(n) ? n : null
+}
+
+function fmtBytes(n: number | null): string | null {
+  if (n === null) return null
+  if (n >= 1_073_741_824) return `${(n / 1_073_741_824).toFixed(2)} GB`
+  if (n >= 1_048_576) return `${(n / 1_048_576).toFixed(2)} MB`
+  if (n >= 1024) return `${(n / 1024).toFixed(2)} KB`
+  return `${n} B`
+}
 
 export const serverStats = sdk.Action.withoutInput(
   'server-stats',
@@ -9,7 +23,7 @@ export const serverStats = sdk.Action.withoutInput(
   async ({ effects }) => ({
     name: i18n('Server Stats'),
     description: i18n(
-      'View NTFY server statistics: version, base URL, message counts, account counts (users and publishers), attachment storage, and feature flags.',
+      'View message counts, open subscriptions, accounts, attachment storage, and UnifiedPush deliveries.',
     ),
     warning: null,
     allowedStatuses: 'only-running',
@@ -18,21 +32,12 @@ export const serverStats = sdk.Action.withoutInput(
   }),
 
   async ({ effects }) => {
-    const { baseUrl, authHeader } = await adminAuth()
-
-    // Pull feature flags and base-url from our own settings.yaml: ntfy's
-    // /v1/config endpoint returns base_url="" by design (it's a hint for the
-    // web UI to use window.location.origin), so it is not a source of truth
-    // for the configured server base URL.
-    const [statsRes, versionRes, usersRes, settings] = await Promise.all([
-      fetch(`${baseUrl}/v1/stats`, { headers: { Authorization: authHeader } }),
-      fetch(`${baseUrl}/v1/version`, {
-        headers: { Authorization: authHeader },
-      }),
-      fetch(`${baseUrl}/v1/users`, { headers: { Authorization: authHeader } }),
-      settingsYaml.read((s) => s).once(),
+    // /v1/stats is the persisted all-time publish count; the rest comes from
+    // the loopback-only Prometheus endpoint, which ntfy refreshes each minute.
+    const [statsRes, metricsRes] = await Promise.all([
+      fetch(`http://localhost:${uiPort}/v1/stats`),
+      fetch(`http://${metricsListen}/metrics`),
     ])
-
     if (!statsRes.ok) {
       throw new Error(
         i18n('Failed to fetch stats: HTTP ${status}', {
@@ -40,76 +45,49 @@ export const serverStats = sdk.Action.withoutInput(
         }),
       )
     }
-
-    const stats = (await statsRes.json()) as {
-      messages?: number
-      messages_rate?: number
-    }
-    const version = versionRes.ok
-      ? ((await versionRes.json()) as { version?: string }).version
-      : null
-    const rawUsers = usersRes.ok
-      ? ((await usersRes.json()) as Array<{
-          username?: string
-          role?: string
-        }>)
-      : null
-    // Split into humans (admins + regular users, excl. anonymous) and
-    // publishers (scoped write-only automation accounts, username pkg_*).
-    // ntfy's /v1/users includes its internal anonymous pseudo-user ("*") —
-    // that's not a registered account and is excluded entirely.
-    const humanCount = Array.isArray(rawUsers)
-      ? rawUsers.filter(
-          (u) =>
-            u.role !== 'anonymous' && !(u.username ?? '').startsWith('pkg_'),
-        ).length
-      : null
-    const publisherCount = Array.isArray(rawUsers)
-      ? rawUsers.filter((u) => (u.username ?? '').startsWith('pkg_')).length
-      : null
-    const configuredBaseUrl = settings?.['base-url']
-    // Upstream default for enable-signup is false, so absent → disabled.
-    const signupEnabled = settings?.['enable-signup'] ?? false
-    const webPushEnabled = !!settings?.['web-push-public-key']
-
-    let attachmentSize = i18n('n/a')
-    try {
-      const duOutput = await withMainSub(
-        effects,
-        'ntfy-stats-du-sub',
-        true,
-        async (sub) => {
-          const res = await sub.exec([
-            'sh',
-            '-c',
-            `du -sh ${attachmentDir} 2>/dev/null | cut -f1`,
-          ])
-          return String(res.stdout || '').trim()
-        },
+    if (!metricsRes.ok) {
+      throw new Error(
+        i18n('Failed to fetch metrics: HTTP ${status}', {
+          status: metricsRes.status,
+        }),
       )
-      if (duOutput) attachmentSize = duOutput
-    } catch {
-      // non-fatal — attachments dir may not exist yet
     }
+    const stats = (await statsRes.json()) as { messages?: number }
+    const metrics = await metricsRes.text()
+    const metric = (name: string) => parseMetric(metrics, name)
 
-    const single = (name: string, value: unknown, copyable = false) => ({
+    // Users vs. publishers needs the admin API; without the token (setup not
+    // run yet) those two rows read n/a rather than failing the whole action.
+    // ntfy's anonymous pseudo-user "*" is not an account.
+    let humans: number | null = null
+    let publishers: number | null = null
+    try {
+      const users = (await listUsers()).filter((u) => u.role !== 'anonymous')
+      publishers = users.filter((u) => u.username.startsWith('pkg_')).length
+      humans = users.length - publishers
+    } catch {}
+
+    const single = (name: string, value: number | string | null) => ({
       type: 'single' as const,
       name,
       description: null,
-      value: value == null || value === '' ? i18n('n/a') : String(value),
+      value:
+        value === null
+          ? i18n('n/a')
+          : typeof value === 'number'
+            ? Math.round(value).toLocaleString('en-US')
+            : value,
       masked: false,
-      copyable,
+      copyable: false,
       qr: false,
       launchable: null,
     })
-
-    const rate =
-      stats.messages_rate !== undefined
-        ? `${stats.messages_rate.toFixed(2)}/s`
-        : null
-
-    const boolLabel = (v: boolean | undefined) =>
-      typeof v === 'boolean' ? (v ? i18n('enabled') : i18n('disabled')) : null
+    const group = (name: string, value: ReturnType<typeof single>[]) => ({
+      type: 'group' as const,
+      name,
+      description: null,
+      value,
+    })
 
     return {
       version: '1',
@@ -118,48 +96,37 @@ export const serverStats = sdk.Action.withoutInput(
       result: {
         type: 'group',
         value: [
-          {
-            type: 'group',
-            name: i18n('Server'),
-            description: null,
-            value: [
-              single(i18n('Version'), version, true),
-              single(i18n('Base URL'), configuredBaseUrl, true),
-            ],
-          },
-          {
-            type: 'group',
-            name: i18n('Activity'),
-            description: null,
-            value: [
-              single(i18n('Messages in cache'), stats.messages),
-              single(i18n('Message rate'), rate),
-            ],
-          },
-          {
-            type: 'group',
-            name: i18n('Accounts'),
-            description: null,
-            value: [
-              single(i18n('Users'), humanCount),
-              single(i18n('Publishers'), publisherCount),
-            ],
-          },
-          {
-            type: 'group',
-            name: i18n('Attachments'),
-            description: null,
-            value: [single(i18n('Storage used'), attachmentSize)],
-          },
-          {
-            type: 'group',
-            name: i18n('Feature flags'),
-            description: null,
-            value: [
-              single(i18n('Self-registration'), boolLabel(signupEnabled)),
-              single(i18n('Web push (VAPID)'), boolLabel(webPushEnabled)),
-            ],
-          },
+          group(i18n('Messages'), [
+            single(i18n('Published (all time)'), stats.messages ?? null),
+            single(
+              i18n('Kept for offline clients'),
+              metric('ntfy_messages_cached_total'),
+            ),
+            single(
+              i18n('Failed since NTFY started'),
+              metric('ntfy_messages_published_failure'),
+            ),
+          ]),
+          group(i18n('Active Connections'), [
+            single(i18n('Subscribers'), metric('ntfy_subscribers_total')),
+            single(i18n('Topics'), metric('ntfy_topics_total')),
+          ]),
+          group(i18n('Accounts'), [
+            single(i18n('Users'), humans),
+            single(i18n('Publishers'), publishers),
+          ]),
+          group(i18n('Attachments'), [
+            single(
+              i18n('Storage used'),
+              fmtBytes(metric('ntfy_attachments_total_size')),
+            ),
+          ]),
+          group(i18n('UnifiedPush'), [
+            single(
+              i18n('Delivered since NTFY started'),
+              metric('ntfy_unifiedpush_published_success'),
+            ),
+          ]),
         ],
       },
     }

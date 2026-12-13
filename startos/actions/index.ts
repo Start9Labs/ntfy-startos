@@ -1,7 +1,6 @@
 import { primaryUrl } from '../primaryUrl'
 import { sdk } from '../sdk'
 import { configure } from './configure'
-import { serverMetrics } from './monitoring/serverMetrics'
 import { serverStats } from './monitoring/serverStats'
 import { setAnonymousTopicAccess } from './public/setAnonymousTopicAccess'
 import { provisionPublisher } from './publishers/provisionPublisher'
@@ -24,4 +23,3 @@ export const actions = sdk.Actions.of()
   .addAction(revokePublisher)
   .addAction(setAnonymousTopicAccess)
   .addAction(serverStats)
-  .addAction(serverMetrics)

@@ -43,10 +43,10 @@ One unmodified upstream image.
 | Architectures | x86_64, aarch64                           |
 | Command       | `ntfy serve --config /data/settings.yaml` |
 
-| Subcontainer    | Purpose                                                                          |
-| --------------- | -------------------------------------------------------------------------------- |
-| `ntfy-main-sub` | The `primary` daemon — the one to `attach` to                                    |
-| `ntfy-*-sub`    | Temporary containers for actions that run ntfy's CLI against the auth database   |
+| Subcontainer    | Purpose                                                                        |
+| --------------- | ------------------------------------------------------------------------------ |
+| `ntfy-main-sub` | The `primary` daemon — the one to `attach` to                                  |
+| `ntfy-*-sub`    | Temporary containers for actions that run ntfy's CLI against the auth database |
 
 Account and grant pickers read `/v1/users` on the running server. Both topic-access actions write through ntfy's admin API using the exact principal. Other user and publisher actions write through the CLI against the same `/data` mount.
 
@@ -78,7 +78,9 @@ Within `settings.yaml`:
 
 **Kept in step with Set Base URL** — `base-url`, rewritten on every init from the URL chosen in Set Base URL (see [Network Access and Interfaces](#network-access-and-interfaces)). ntfy refuses to start without it, because web push and attachments are configured.
 
-**Yours** — everything the Configure action exposes: self-registration, the three attachment limits, the per-user daily bandwidth budget, message retention, the VAPID contact email, and the log level. Leaving a field blank removes the key, which hands the setting back to ntfy's own default.
+**Kept in step with message retention** — `attachment-expiry-duration`, rewritten on every init and by Configure to equal `cache-duration`, or `12h` while that is blank.
+
+**Yours** — everything the Configure action exposes: the web app on/off (`web-root`), self-registration, the three attachment limits, the per-user daily bandwidth budget, message retention, the VAPID contact email, and the log level. Leaving a field blank removes the key, which hands the setting back to ntfy's own default. Turning the web app off writes `web-root: disable`; turning it back on removes the key, unless it held a hand-set path such as `/app`, which is kept.
 
 **Anything else** — the shape is a `z.looseObject`, so a key the package does not model survives every write. A setting ntfy supports but Configure does not can be added to the file by hand.
 
@@ -89,9 +91,9 @@ Seven settings depart from upstream's defaults:
 | `auth-default-access`        | `deny-all`       | `read-write` | A personal server should not be a world-writable relay on first boot                                          |
 | `enable-login`               | `true`           | `false`      | Accounts are the whole access model here, so the login page has to exist                                      |
 | `behind-proxy`               | `true`           | `false`      | StartOS terminates TLS in front of ntfy; without this every client looks like one IP to the rate limiter      |
-| `enable-metrics`             | `true`           | `false`      | Backs the Server Metrics action                                                                               |
-| `metrics-listen-http`        | `127.0.0.1:9090` | none         | Serves `/metrics` on loopback only, for the Server Metrics action, instead of on the Web UI                   |
-| `attachment-expiry-duration` | `12h`            | `3h`         | Matches ntfy's own message-retention default, so an attachment cannot expire before the message linking to it |
+| `enable-metrics`             | `true`           | `false`      | Backs the Server Stats action                                                                                 |
+| `metrics-listen-http`        | `127.0.0.1:9090` | none         | Serves `/metrics` on loopback only, for the Server Stats action, instead of on the Web UI                     |
+| `attachment-expiry-duration` | `cache-duration` | `3h`         | Follows message retention (`12h` by default), so an attachment cannot expire before the message linking to it |
 | `web-push-email-address`     | a placeholder    | none         | ntfy refuses to start on a partial web-push configuration; Configure is where you replace it                  |
 
 `store.json` holds `adminToken` — a never-expiring admin token minted at setup so Server Stats and the user actions can authenticate against ntfy's admin API without keeping the password. Tokens survive password changes, so rotating the admin password does not invalidate it. It also holds `primaryUrl`, the URL chosen in Set Base URL.
@@ -102,13 +104,15 @@ None. Other packages relate to ntfy in the opposite direction — see [Provision
 
 ## Network Access and Interfaces
 
-One interface, serving the web app and the subscribe/publish API. The Prometheus `/metrics` endpoint is not on it: ntfy serves it on `127.0.0.1:9090` inside the service container, where only the Server Metrics action reads it.
+One interface, serving the web app and the subscribe/publish API. The Prometheus `/metrics` endpoint is not on it: ntfy serves it on `127.0.0.1:9090` inside the service container, where only the Server Stats action reads it.
 
 | Interface | Id   | Type | Port | Description               |
 | --------- | ---- | ---- | ---- | ------------------------- |
 | Web UI    | `ui` | ui   | 80   | The web interface of NTFY |
 
 The port is bound on the `ui-multi` MultiHost and is not masked.
+
+**The web app can be turned off in Configure** (`web-root: disable`). The interface then reads **API**, with type `api`, so StartOS drops Open UI; its id and addresses stay the same. ntfy answers 404 on `/`, `/static/*`, `/docs/*`, `/config.js`, and the `/<topic>` page, including the UnifiedPush discovery reply to `GET /<topic>?up=1`. It also turns off its web push endpoints (`/manifest.webmanifest`, `/v1/webpush`), so browser notifications stop. What stays: the whole subscribe/publish API, the Matrix push gateway, `/file/*` attachment downloads, and the anonymous `/v1/health`, `/v1/config`, `/v1/stats` (the all-time message count), and `/v1/account` endpoints. ntfy's own `require-login: true` is not offered: it redirects to the login page inside the browser and changes nothing the server returns. It can be added to `settings.yaml` by hand.
 
 **`base-url` is one of this interface's HTTPS addresses**, chosen with Set Base URL (`sdk.setupPrimaryUrl` with `ssl: true`). ntfy builds attachment download links from it, and labels each web push with `<base-url>/<topic>`; the web app's service worker shows a push only if that matches a subscription it made from its own origin. A browser subscribes over HTTPS, so a plain-HTTP `base-url` would never match. While the chosen address is gone, `base-url` follows the preferred HTTPS address (a public domain, then `.local`) and an `important` task asks for a new choice; the choice itself is kept, and is used again when it returns. Open UI opens the same URL (`preferredLauncherAddress`).
 
@@ -122,7 +126,7 @@ Running that task creates the `admin` user with a generated password, shows it o
 
 ## Actions
 
-Twelve actions in five groups, plus the hidden setup action.
+Ten actions in five groups, plus the hidden setup action.
 
 ### Set Admin Password (hidden)
 
@@ -132,7 +136,7 @@ Not user-facing — the install task is what surfaces it. It creates the `admin`
 
 ### Configure
 
-Every general server setting: self-registration, attachment limits, the per-user daily bandwidth budget, message retention, VAPID contact email, and log level.
+Every general server setting: the web app on/off, self-registration, attachment limits, the per-user daily bandwidth budget, message retention, VAPID contact email, and log level.
 
 - **What it changes:** the corresponding keys in `settings.yaml`.
 - **Cost:** seconds, then a restart.
@@ -176,9 +180,17 @@ Grants or denies unauthenticated access to a topic, which is how a topic becomes
 
 UnifiedPush has no dedicated action: `instructions.md` walks the user through a user with read-only on `up*` plus anonymous write-only on `up*`, the grants ntfy's UnifiedPush setup expects.
 
-### Monitoring — Server Stats, Server Metrics
+### Monitoring — Server Stats
 
-Both query the running server without writing any state. Server Stats uses the stored admin token, so it fails with a clear message if Set Admin Password was never run. Server Metrics reads the loopback-only Prometheus endpoint, which takes no token, and returns its output: throughput, topic and subscriber counts, attachment storage, and delivery stats.
+Read-only and only while running: it queries the running server and writes no state.
+
+- **Messages:** published all time (ntfy's persisted `/v1/stats` counter), kept in the cache for offline clients, and failed publishes since NTFY started.
+- **Active Connections:** open subscriptions and active topics.
+- **Accounts:** users and publishers (`pkg_*`), from the admin API with the stored token. Both read n/a until Set Admin Password has run.
+- **Attachments:** storage used.
+- **UnifiedPush:** messages delivered since NTFY started, Matrix-gateway pushes included.
+
+Everything but the account counts comes from the loopback-only Prometheus endpoint, which ntfy refreshes once a minute, so a count can lag by up to that long.
 
 ## Tasks
 
@@ -195,9 +207,9 @@ Two tasks.
 
 One check, on the only daemon.
 
-| Check     | Displayed       | Method                             |
-| --------- | --------------- | ---------------------------------- |
-| `primary` | "Web Interface" | `GET /v1/health` on the local port |
+| Check     | Displayed                                      | Method                             |
+| --------- | ---------------------------------------------- | ---------------------------------- |
+| `primary` | "Web Interface", or "API" with the web app off | `GET /v1/health` on the local port |
 
 This is ntfy's own health endpoint rather than a port probe, so it reports the server's readiness and not merely that something is listening. A failure means ntfy did not come up — most often a `settings.yaml` value it rejects, which it names in the service logs. A partially-configured web push section is the classic one: ntfy refuses to start rather than running without it.
 
@@ -244,7 +256,7 @@ startos_managed_env_vars:
   - NTFY_PASSWORD # action subcontainers only
 dependencies: []
 interfaces:
-  ui: { type: ui, port: 80 }
+  ui: { type: ui, port: 80 } # type api, named API, while the web app is off
 actions:
   - set-admin-password # hidden; surfaced by the install task
   - configure
@@ -257,10 +269,9 @@ actions:
   - revoke-publisher # only-running; access: dependent
   - set-anonymous-topic-access # only-running
   - server-stats # only-running
-  - server-metrics # only-running
 tasks:
   - { action: set-admin-password, severity: critical }
   - { action: set-base-url, severity: important }
 health_checks:
-  - primary # displayed "Web Interface"; GET /v1/health
+  - primary # displayed "Web Interface" ("API" with the web app off); GET /v1/health
 ```

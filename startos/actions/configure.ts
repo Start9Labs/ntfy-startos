@@ -1,10 +1,19 @@
 import { settingsYaml } from '../fileModels/settings.yaml'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
+import { attachmentExpiry, webAppDisabled } from '../utils'
 
 const { InputSpec, Value } = sdk
 
 const inputSpec = InputSpec.of({
+  webApp: Value.toggle({
+    name: i18n('Web App'),
+    description: i18n(
+      'Serve the NTFY web app at this address. The app keeps nothing on the server and every topic still needs a login, but anyone who reaches the address can load it and see that NTFY runs here. Turn it off if you use only the phone apps, scripts, and these actions; browser notifications, including the iOS Home Screen app, then stop working.',
+    ),
+    default: true,
+    footnote: i18n('Default: enabled'),
+  }),
   enableSignup: Value.triState({
     name: i18n('Allow Self-Registration'),
     description: i18n(
@@ -68,7 +77,7 @@ const inputSpec = InputSpec.of({
   cacheDuration: Value.number({
     name: i18n('Message Retention'),
     description: i18n(
-      'How long messages are kept in the cache. Offline clients will receive messages published within this window when they reconnect.',
+      'How long messages, and the attachments they link to, are kept. Offline clients receive messages published within this window when they reconnect.',
     ),
     required: false,
     default: null,
@@ -95,7 +104,7 @@ const inputSpec = InputSpec.of({
     ],
     inputmode: 'email',
     footnote: i18n(
-      'Default: none (web push may be rate-limited by some providers)',
+      'Default: a placeholder address (some push providers may rate-limit web push)',
     ),
   }),
   logLevel: Value.select({
@@ -134,6 +143,7 @@ export const configure = sdk.Action.withInput(
   async ({ effects }) => {
     const s = await settingsYaml.read((s) => s).once()
     return {
+      webApp: s?.['web-root'] !== webAppDisabled,
       enableSignup: s?.['enable-signup'] ?? null,
       attachmentFileSizeLimit: parseMegabytes(
         s?.['attachment-file-size-limit'],
@@ -185,7 +195,17 @@ export const configure = sdk.Action.withInput(
       )
     }
 
+    // Turning the app back on keeps a hand-set web-root such as /app.
+    const webRoot =
+      (await settingsYaml.read((s) => s['web-root']).once()) ?? undefined
+    const cacheDuration = formatHours(input.cacheDuration)
+
     await settingsYaml.merge(effects, {
+      'web-root': input.webApp
+        ? webRoot === webAppDisabled
+          ? undefined
+          : webRoot
+        : webAppDisabled,
       'enable-signup': input.enableSignup ?? undefined,
       'attachment-file-size-limit': formatMegabytes(
         input.attachmentFileSizeLimit,
@@ -199,7 +219,8 @@ export const configure = sdk.Action.withInput(
       'visitor-attachment-daily-bandwidth-limit': formatMegabytes(
         input.visitorDailyBandwidthLimit,
       ),
-      'cache-duration': formatHours(input.cacheDuration),
+      'cache-duration': cacheDuration,
+      'attachment-expiry-duration': attachmentExpiry(cacheDuration),
       'web-push-email-address': input.vapidEmail?.trim() || undefined,
       'log-level': input.logLevel,
     })

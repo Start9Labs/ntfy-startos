@@ -17,6 +17,15 @@ export const webPushFile = `${dataDir}/webpush.db`
 export const attachmentDir = `${dataDir}/attachments`
 export const settingsFile = `${dataDir}/settings.yaml`
 
+// The `web-root` value that turns ntfy's web app off.
+export const webAppDisabled = 'disable'
+
+// Attachments live as long as the messages that link them: ntfy deletes an
+// attachment at whichever of the two durations is shorter. Blank retention
+// means ntfy's own 12h default.
+export const attachmentExpiry = (cacheDuration: string | undefined): string =>
+  cacheDuration ?? '12h'
+
 export const randomPassword = {
   charset: 'a-z,A-Z,1-9',
   len: 22,
