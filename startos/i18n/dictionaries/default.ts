@@ -86,7 +86,7 @@ const dict = {
   'Self-registration': 82,
   'Web push (VAPID)': 83,
   Topic: 84,
-  '- Choose Existing: a topic or pattern that already has a grant\n- Enter New: any topic or pattern; * is a wildcard, so public_* matches every topic beginning with public_': 85,
+  '- Choose Existing: a topic or pattern that already has a grant, listed with its current anonymous permission\n- Enter New: any topic or pattern; * is a wildcard, so public_* matches every topic beginning with public_': 217,
   'Choose Existing': 86,
   'Existing Topic': 87,
   'No topics have been configured yet. Switch to "Enter New" to create the first grant.': 88,
@@ -96,8 +96,8 @@ const dict = {
   'A new topic or pattern to set anonymous access on. Use "*" as a wildcard.': 92,
   'e.g. announcements or public_*': 93,
   'Topic may only contain letters, numbers, underscores, hyphens, and the wildcard "*".': 94,
-  Permission: 95,
-  '- Read & Write: anyone can subscribe to the topic and publish to it\n- Read Only: anyone can subscribe; publishing needs a user with access\n- Write Only: anyone can publish; subscribing needs a user with access\n- Deny: no anonymous access, even where a broader wildcard grant allows it': 96,
+  'New Permission': 216,
+  'Replaces the current anonymous permission on the topic. This field always opens on Read Only, whatever is set now: Choose Existing lists the current permissions.\n- Read & Write: anyone can subscribe to the topic and publish to it\n- Read Only: anyone can subscribe; publishing needs a user with access\n- Write Only: anyone can publish; subscribing needs a user with access\n- Deny: no anonymous access, even where a broader wildcard grant allows it': 218,
   'Read & Write — anyone can subscribe and publish': 97,
   'Read Only — anyone can subscribe': 98,
   'Write Only — anyone can publish': 99,
@@ -172,12 +172,12 @@ const dict = {
   'User "${username}" has been deleted.': 171,
   'No regular users exist. Create one with "Create User" first. For anonymous (public) access, use "Set Anonymous Topic Access".': 172,
   'The user this grant applies to. For anonymous (public) access, use "Set Anonymous Topic Access" instead.': 173,
-  "- Choose Existing: a topic or pattern that already has a grant\n- Enter New: any topic or pattern; * is a wildcard, so alerts_* matches every topic beginning with alerts_\n- Personal Namespace: every topic beginning with the user's name and an underscore": 174,
+  "- Choose Existing: a topic or pattern that already has a grant, listed with every user's current permission on it\n- Enter New: any topic or pattern; * is a wildcard, so alerts_* matches every topic beginning with alerts_\n- Personal Namespace: every topic beginning with the user's name and an underscore": 219,
   'A new topic or pattern to grant access to. Use "*" as a wildcard.': 175,
   'e.g. alerts_* or announcements': 176,
   'Personal Namespace ({username}_*)': 177,
   'Shortcut: grants access to the pattern "{username}_*" — any topic prefixed with the selected username followed by an underscore (e.g. alice_alerts, alice_reminders).': 178,
-  '- Read & Write: subscribe and publish\n- Read Only: subscribe only\n- Write Only: publish only\n- Deny: no access, even where a broader pattern grants it': 179,
+  "Replaces the user's current permission on the topic. This field always opens on Read & Write, whatever is set now: Choose Existing lists the current permissions.\n- Read & Write: subscribe and publish\n- Read Only: subscribe only\n- Write Only: publish only\n- Deny: no access, even where a broader pattern grants it": 220,
   'Read & Write — subscribe and publish': 180,
   'Read Only — subscribe only': 181,
   'Write Only — publish only': 182,
@@ -209,6 +209,12 @@ const dict = {
   'Set Base URL': 209,
   'Choose the URL NTFY puts in attachment links and web push notifications. Web push reaches only browsers that subscribed from this URL. NTFY restarts to apply the change.': 210,
   'Choose the URL NTFY puts in attachment links and web push notifications': 211,
+
+  // actions/topicGrants.ts
+  '${topic} — ${grants}': 212,
+  '${holder}: ${perm}': 213,
+  everyone: 214,
+  '${topic} — no anonymous grant': 215,
 } as const
 
 /**

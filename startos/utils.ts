@@ -84,12 +84,27 @@ export const listUsers = async (): Promise<NtfyUser[]> => {
   }
   // ntfy serializes `tier` and `grants` with omitempty, so they're absent
   // (not empty) when there are none. Normalize here so callers can always
-  // iterate `grants` and read `tier`.
-  const raw = (await res.json()) as Array<Partial<NtfyUser>>
+  // iterate `grants` and read `tier`. ntfy also reports a deny grant as
+  // "deny-all", where `ntfy access` takes "deny"; map it to "deny".
+  const raw = (await res.json()) as Array<
+    Partial<Omit<NtfyUser, 'grants'>> & {
+      grants?: Array<{ topic: string; permission: string }>
+    }
+  >
   return raw.map((u) => ({
     username: u.username ?? '',
     role: u.role ?? 'user',
     tier: u.tier ?? '',
-    grants: u.grants ?? [],
+    grants: (u.grants ?? []).map((g) => ({
+      topic: g.topic,
+      permission: (g.permission === 'deny-all'
+        ? 'deny'
+        : g.permission) as NtfyPermission,
+    })),
   }))
 }
+
+// ntfy's anonymous user, which `ntfy access` names "everyone" and /v1/users
+// lists as "*".
+export const isAnonymous = (u: NtfyUser): boolean =>
+  u.role === 'anonymous' || u.username === '*'

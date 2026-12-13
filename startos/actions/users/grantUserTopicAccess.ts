@@ -6,6 +6,11 @@ import {
   withMainSub,
   type NtfyPermission,
 } from '../../utils'
+import {
+  existingTopicSelect,
+  grantLabel,
+  permissionLabel,
+} from '../topicGrants'
 
 const { InputSpec, Value, Variants } = sdk
 
@@ -40,39 +45,20 @@ const inputSpec = InputSpec.of({
   topic: Value.union({
     name: i18n('Topic'),
     description: i18n(
-      "- Choose Existing: a topic or pattern that already has a grant\n- Enter New: any topic or pattern; * is a wildcard, so alerts_* matches every topic beginning with alerts_\n- Personal Namespace: every topic beginning with the user's name and an underscore",
+      "- Choose Existing: a topic or pattern that already has a grant, listed with every user's current permission on it\n- Enter New: any topic or pattern; * is a wildcard, so alerts_* matches every topic beginning with alerts_\n- Personal Namespace: every topic beginning with the user's name and an underscore",
     ),
     default: 'existing',
     variants: Variants.of({
       existing: {
         name: i18n('Choose Existing'),
         spec: InputSpec.of({
-          pattern: Value.dynamicSelect(async () => {
-            const users = await listUsers()
-            const topics = new Set<string>()
-            for (const u of users) {
-              for (const g of u.grants) topics.add(g.topic)
-            }
-            if (topics.size === 0) {
-              return {
-                name: i18n('Existing Topic'),
-                warning: i18n(
-                  'No topics have been configured yet. Switch to "Enter New" to create the first grant.',
-                ),
-                default: '_none',
-                values: { _none: i18n('No topics') } as Record<string, string>,
-                disabled: ['_none'],
-              }
-            }
-            const sorted = Array.from(topics).sort()
-            const values: Record<string, string> = {}
-            for (const t of sorted) values[t] = t
-            return {
-              name: i18n('Existing Topic'),
-              default: sorted[0],
-              values,
-            }
-          }),
+          // "alerts_* — alice: read-only, bob: denied"
+          pattern: existingTopicSelect((topic, grants) =>
+            i18n('${topic} — ${grants}', {
+              topic,
+              grants: grants.map(grantLabel).join(', '),
+            }),
+          ),
         }),
       },
       new: {
@@ -110,9 +96,9 @@ const inputSpec = InputSpec.of({
     }),
   }),
   permission: Value.select({
-    name: i18n('Permission'),
+    name: i18n('New Permission'),
     description: i18n(
-      '- Read & Write: subscribe and publish\n- Read Only: subscribe only\n- Write Only: publish only\n- Deny: no access, even where a broader pattern grants it',
+      "Replaces the user's current permission on the topic. This field always opens on Read & Write, whatever is set now: Choose Existing lists the current permissions.\n- Read & Write: subscribe and publish\n- Read Only: subscribe only\n- Write Only: publish only\n- Deny: no access, even where a broader pattern grants it",
     ),
     default: 'read-write',
     values: {
@@ -185,13 +171,6 @@ export const grantUserTopicAccess = sdk.Action.withInput(
       },
     )
 
-    const permissionLabel: Record<NtfyPermission, string> = {
-      'read-write': i18n('read & write'),
-      'read-only': i18n('read-only'),
-      'write-only': i18n('write-only'),
-      deny: i18n('denied'),
-    }
-
     // Re-fetch so the result reflects any grants that were merged/overwritten.
     const updated = (await listUsers()).find((u) => u.username === username)
     const grants = updated?.grants ?? []
@@ -202,7 +181,7 @@ export const grantUserTopicAccess = sdk.Action.withInput(
       title: i18n('Topic Access Updated'),
       message: i18n('user "${username}": ${perm} on "${topic}".', {
         username,
-        perm: permissionLabel[permission as NtfyPermission],
+        perm: permissionLabel(permission),
         topic,
       }),
       result: {
@@ -221,7 +200,7 @@ export const grantUserTopicAccess = sdk.Action.withInput(
               type: 'single' as const,
               name: g.topic,
               description: null,
-              value: g.permission,
+              value: permissionLabel(g.permission),
               masked: false,
               copyable: false,
               qr: false,

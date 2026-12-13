@@ -1,53 +1,43 @@
 import { sdk } from '../../sdk'
 import { i18n } from '../../i18n'
 import {
+  isAnonymous,
   listUsers,
   settingsFile,
   withMainSub,
   type NtfyPermission,
 } from '../../utils'
+import {
+  existingTopicSelect,
+  grantLabel,
+  permissionLabel,
+} from '../topicGrants'
 
 const { InputSpec, Value, Variants } = sdk
 
-const EVERYONE = 'everyone'
-const EVERYONE_ALIAS = '*' // ntfy stores the anonymous user as "*" internally
+const EVERYONE = 'everyone' // the name `ntfy access` takes for the anonymous user
 
 const inputSpec = InputSpec.of({
   topic: Value.union({
     name: i18n('Topic'),
     description: i18n(
-      '- Choose Existing: a topic or pattern that already has a grant\n- Enter New: any topic or pattern; * is a wildcard, so public_* matches every topic beginning with public_',
+      '- Choose Existing: a topic or pattern that already has a grant, listed with its current anonymous permission\n- Enter New: any topic or pattern; * is a wildcard, so public_* matches every topic beginning with public_',
     ),
     default: 'existing',
     variants: Variants.of({
       existing: {
         name: i18n('Choose Existing'),
         spec: InputSpec.of({
-          pattern: Value.dynamicSelect(async () => {
-            const users = await listUsers()
-            const topics = new Set<string>()
-            for (const u of users) {
-              for (const g of u.grants) topics.add(g.topic)
-            }
-            if (topics.size === 0) {
-              return {
-                name: i18n('Existing Topic'),
-                warning: i18n(
-                  'No topics have been configured yet. Switch to "Enter New" to create the first grant.',
-                ),
-                default: '_none',
-                values: { _none: i18n('No topics') } as Record<string, string>,
-                disabled: ['_none'],
-              }
-            }
-            const sorted = Array.from(topics).sort()
-            const values: Record<string, string> = {}
-            for (const t of sorted) values[t] = t
-            return {
-              name: i18n('Existing Topic'),
-              default: sorted[0],
-              values,
-            }
+          // "announcements — everyone: read-only"; only the anonymous grant,
+          // since that is the one this action changes.
+          pattern: existingTopicSelect((topic, grants) => {
+            const anon = grants.find((g) => g.anonymous)
+            return anon
+              ? i18n('${topic} — ${grants}', {
+                  topic,
+                  grants: grantLabel(anon),
+                })
+              : i18n('${topic} — no anonymous grant', { topic })
           }),
         }),
       },
@@ -79,9 +69,9 @@ const inputSpec = InputSpec.of({
     }),
   }),
   permission: Value.select({
-    name: i18n('Permission'),
+    name: i18n('New Permission'),
     description: i18n(
-      '- Read & Write: anyone can subscribe to the topic and publish to it\n- Read Only: anyone can subscribe; publishing needs a user with access\n- Write Only: anyone can publish; subscribing needs a user with access\n- Deny: no anonymous access, even where a broader wildcard grant allows it',
+      'Replaces the current anonymous permission on the topic. This field always opens on Read Only, whatever is set now: Choose Existing lists the current permissions.\n- Read & Write: anyone can subscribe to the topic and publish to it\n- Read Only: anyone can subscribe; publishing needs a user with access\n- Write Only: anyone can publish; subscribing needs a user with access\n- Deny: no anonymous access, even where a broader wildcard grant allows it',
     ),
     default: 'read-only',
     values: {
@@ -147,18 +137,9 @@ export const setAnonymousTopicAccess = sdk.Action.withInput(
       },
     )
 
-    const permissionLabel: Record<NtfyPermission, string> = {
-      'read-write': i18n('read & write'),
-      'read-only': i18n('read-only'),
-      'write-only': i18n('write-only'),
-      deny: i18n('denied'),
-    }
-
     // Show all current anonymous grants so admins see the public-access picture.
     const users = await listUsers()
-    const anon = users.find(
-      (u) => u.role === 'anonymous' || u.username === EVERYONE_ALIAS,
-    )
+    const anon = users.find(isAnonymous)
     const grants = (anon?.grants ?? []).slice()
     grants.sort((a, b) => a.topic.localeCompare(b.topic))
 
@@ -167,7 +148,7 @@ export const setAnonymousTopicAccess = sdk.Action.withInput(
       title: i18n('Anonymous Access Updated'),
       message: i18n('"${topic}": ${perm} for everyone.', {
         topic,
-        perm: permissionLabel[permission as NtfyPermission],
+        perm: permissionLabel(permission),
       }),
       result: {
         type: 'group',
@@ -187,7 +168,7 @@ export const setAnonymousTopicAccess = sdk.Action.withInput(
               type: 'single' as const,
               name: g.topic,
               description: null,
-              value: g.permission,
+              value: permissionLabel(g.permission),
               masked: false,
               copyable: false,
               qr: false,

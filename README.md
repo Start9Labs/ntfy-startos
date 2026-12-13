@@ -156,6 +156,7 @@ All four are **only available while the service is running** and all four operat
 - **Reset User Password** generates a new password for any account including `admin`. The old one stops working; tokens do not.
 - **Delete User** removes an account with its grants and tokens. Admins cannot be deleted.
 - **Grant User Topic Access** sets one permission — read-write, read-only, write-only, or deny — on a topic or a wildcard pattern, replacing any existing grant for that pair. It can scope a user to their own `<username>_*` namespace in one step, and shows the user's full grant list afterwards.
+- **Its New Permission field always opens on Read & Write**, whatever is stored: the form is computed once, before a user and topic are picked, so it can't load the grant for the pair. Choose Existing lists each topic with its current grants instead (`alerts_* — alice: read-only, everyone: write-only`). A user who reports a grant "reset to read-write" most likely submitted the default.
 
 ### Publishers — Provision Publisher, Revoke Publisher
 
@@ -172,6 +173,7 @@ Grants or denies unauthenticated access to a topic, which is how a topic becomes
 
 - **Cost:** seconds, and it is the deliberate way to reopen what `auth-default-access: deny-all` closed.
 - **Repeat safety:** idempotent per topic; the full list of anonymously-accessible topics is shown afterwards.
+- **Its New Permission field always opens on Read Only**, whatever is stored. Choose Existing lists each topic with its current anonymous grant (`announcements — everyone: read-only`, or `alerts_* — no anonymous grant`).
 
 UnifiedPush has no dedicated action: `instructions.md` walks the user through a user with read-only on `up*` plus anonymous write-only on `up*`, the grants ntfy's UnifiedPush setup expects.
 
