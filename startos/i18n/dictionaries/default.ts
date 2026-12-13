@@ -78,7 +78,6 @@ const dict = {
   'Write Only — anyone can publish': 99,
   'Deny — no anonymous access': 100,
   'Set Anonymous Topic Access': 101,
-  'Grant or deny unauthenticated access to a topic. After applying, the full list of saved anonymous grants is shown, including denials.': 221,
   'Public Access': 103,
   'No existing topics available — switch to "Enter New".': 104,
   'read & write': 106,
@@ -154,7 +153,6 @@ const dict = {
   'Write Only — publish only': 182,
   'Deny — no access': 183,
   'Grant User Topic Access': 184,
-  "Grant or deny a user a specific permission on a topic or pattern. Replaces any existing grant for that user/topic pair. After applying, the user's full current grant list is shown.": 185,
   'Failed to set topic access: ${detail}': 186,
   'Topic Access Updated': 187,
   'user "${username}": ${perm} on "${topic}".': 188,
@@ -186,7 +184,6 @@ const dict = {
   '${holder}: ${perm}': 213,
   'everyone (${username})': 214,
   'no explicit anonymous grant': 215,
-  'Choose the permission to set for this exact topic or pattern.': 220,
   'Web App': 223,
   'Serve the NTFY web app at this address. The app keeps nothing on the server and every topic still needs a login, but anyone who reaches the address can load it and see that NTFY runs here. Turn it off if you use only the phone apps, scripts, and these actions; browser notifications, including the iOS Home Screen app, then stop working.': 224,
   'Default: enabled': 225,
@@ -202,6 +199,14 @@ const dict = {
   'Delivered since NTFY started': 235,
   'The API is ready': 236,
   'The API is not ready': 237,
+  'Choose the permission to set for this exact topic or pattern, or remove its saved grant. Deny blocks access even where a broader pattern allows it; Remove deletes the grant, so broader patterns or the default of no access apply.': 238,
+  "Grant, deny, or remove a user's permission on a topic or pattern. Replaces any existing grant for that user/topic pair. After applying, the user's full current grant list is shown.": 239,
+  'Grant, deny, or remove unauthenticated access to a topic. After applying, the full list of saved anonymous grants is shown, including denials.': 240,
+  'Remove — delete this saved grant': 241,
+  'There is no saved grant on "${topic}" to remove.': 242,
+  'Failed to remove topic access: ${detail}': 243,
+  'Removed the grant for user "${username}" on "${topic}".': 244,
+  'Removed the anonymous grant on "${topic}".': 245,
 } as const
 
 /**

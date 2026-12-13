@@ -49,7 +49,7 @@ Your **Base URL** must be reachable from the phone and from the server that send
 - **Create User** — create a regular (non-admin) user. The auto-generated password is shown once.
 - **Reset User Password** — rotate any user's password, including `admin`. Existing access tokens survive.
 - **Delete User** — permanently remove a regular user.
-- **Grant User Topic Access** — give a user `read-write`, `read-only`, `write-only`, or `deny` on a topic or wildcard pattern (e.g. `alerts_*`), or grant their personal `<username>_*` namespace in one click. Use **Choose Existing** to see the grants saved for each topic or pattern. To replace a grant, choose a **New Permission** before saving.
+- **Grant User Topic Access** — give a user `read-write`, `read-only`, `write-only`, or `deny` on a topic or wildcard pattern (e.g. `alerts_*`), or grant their personal `<username>_*` namespace in one click. Use **Choose Existing** to see the grants saved for each topic or pattern. To replace a grant, choose a **New Permission** before saving. **Remove** deletes a saved grant, so the user's broader grants decide, or else no access; **Deny** instead blocks the topic even where a broader grant allows it.
 
 #### Publishers
 
@@ -62,7 +62,7 @@ Another service on your server can run both actions too, but only for its own pu
 
 #### Public access
 
-- **Set Anonymous Topic Access** — set `read-write`, `read-only`, `write-only`, or `deny` for unauthenticated clients. **Choose Existing** shows the anonymous grant saved for the exact topic or pattern. If a topic has no explicit grant, a broader wildcard can still grant access. Choose a **New Permission** before saving.
+- **Set Anonymous Topic Access** — set `read-write`, `read-only`, `write-only`, or `deny` for unauthenticated clients. **Choose Existing** shows the anonymous grant saved for the exact topic or pattern. If a topic has no explicit grant, a broader wildcard can still grant access. Choose a **New Permission** before saving. **Remove** deletes the anonymous grant, which is how you make a public topic private again.
 
 #### Monitoring
 

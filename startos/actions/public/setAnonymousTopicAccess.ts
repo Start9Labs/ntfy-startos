@@ -69,7 +69,7 @@ export const setAnonymousTopicAccess = sdk.Action.withInput(
   async ({ effects }) => ({
     name: i18n('Set Anonymous Topic Access'),
     description: i18n(
-      'Grant or deny unauthenticated access to a topic. After applying, the full list of saved anonymous grants is shown, including denials.',
+      'Grant, deny, or remove unauthenticated access to a topic. After applying, the full list of saved anonymous grants is shown, including denials.',
     ),
     warning: null,
     allowedStatuses: 'only-running',
@@ -94,10 +94,13 @@ export const setAnonymousTopicAccess = sdk.Action.withInput(
     return {
       version: '1',
       title: i18n('Anonymous Access Updated'),
-      message: i18n('"${topic}": ${perm} for unauthenticated clients.', {
-        topic,
-        perm: permissionLabel(permission),
-      }),
+      message:
+        permission === 'remove'
+          ? i18n('Removed the anonymous grant on "${topic}".', { topic })
+          : i18n('"${topic}": ${perm} for unauthenticated clients.', {
+              topic,
+              perm: permissionLabel(permission),
+            }),
       result: {
         type: 'group',
         value: [

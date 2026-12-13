@@ -80,7 +80,7 @@ Within `settings.yaml`:
 
 **Kept in step with message retention** — `attachment-expiry-duration`, rewritten on every init and by Configure to equal `cache-duration`, or `12h` while that is blank.
 
-**Yours** — everything the Configure action exposes: the web app on/off (`web-root`), self-registration, the three attachment limits, the per-user daily bandwidth budget, message retention, the VAPID contact email, and the log level. Leaving a field blank removes the key, which hands the setting back to ntfy's own default. Turning the web app off writes `web-root: disable`; turning it back on removes the key, unless it held a hand-set path such as `/app`, which is kept.
+**Yours** — everything the Configure action exposes: the web app on/off (`web-root`), self-registration, the three attachment limits, the per-user daily bandwidth budget, message retention, the VAPID contact email, and the log level. Leaving a field blank removes the key, which hands the setting back to ntfy's own default; switching self-registration off does the same, ntfy's default being off. Turning the web app off writes `web-root: disable`; turning it back on removes the key, unless it held a hand-set path such as `/app`, which is kept.
 
 **Anything else** — the shape is a `z.looseObject`, so a key the package does not model survives every write. A setting ntfy supports but Configure does not can be added to the file by hand.
 
@@ -159,7 +159,8 @@ All four are **only available while the service is running**.
 - **Create User** adds an account and shows a generated password once. **The new user can do nothing** until granted a topic.
 - **Reset User Password** generates a new password for any account including `admin`. The old one stops working; tokens do not.
 - **Delete User** removes an account with its grants and tokens. Admins cannot be deleted.
-- **Grant User Topic Access** sets one permission — read-write, read-only, write-only, or deny — on a topic or a wildcard pattern, replacing any existing grant for that pair. It can scope a user to their own `<username>_*` namespace in one step, and shows the user's full grant list afterwards.
+- **Grant User Topic Access** sets one permission — read-write, read-only, write-only, or deny — on a topic or a wildcard pattern, replacing any existing grant for that pair, or removes the saved grant. It can scope a user to their own `<username>_*` namespace in one step, and shows the user's full grant list afterwards.
+- **Remove is not Deny.** Deny stores a grant that blocks access even where a broader pattern allows it. Remove deletes the grant (`DELETE /v1/users/access` for that exact user and pattern), so broader patterns, or else `deny-all`, decide. Removing a pair with no saved grant is an error, not a silent success; the topic is never empty, since an empty topic would reset every grant the principal holds.
 - **Choose Existing** lists saved grants for each exact topic or pattern at form open, not effective access from matching wildcard grants. The same distinction applies to **Set Anonymous Topic Access**.
 
 ### Publishers — Provision Publisher, Revoke Publisher
@@ -173,7 +174,7 @@ A pair for automation, and **both are callable by dependent packages** rather th
 
 ### Public Access — Set Anonymous Topic Access
 
-Grants or denies unauthenticated access to a topic, which is how a topic becomes publicly readable or publicly writable.
+Grants, denies, or removes unauthenticated access to a topic, which is how a topic becomes publicly readable or publicly writable, and how it stops being so. Remove works as in Grant User Topic Access, on the anonymous principal `*`.
 
 - **Cost:** seconds, and it is the deliberate way to reopen what `auth-default-access: deny-all` closed.
 - **Repeat safety:** idempotent for the same permission and topic or pattern. The result lists the stored anonymous grants, including denials.

@@ -14,12 +14,12 @@ const inputSpec = InputSpec.of({
     default: true,
     footnote: i18n('Default: enabled'),
   }),
-  enableSignup: Value.triState({
+  enableSignup: Value.toggle({
     name: i18n('Allow Self-Registration'),
     description: i18n(
       'When enabled, anyone reaching this server can register an account. New users have no topic access until the admin runs "Grant User Topic Access".',
     ),
-    default: null,
+    default: false,
     footnote: i18n('Default: disabled'),
   }),
   attachmentFileSizeLimit: Value.number({
@@ -144,7 +144,7 @@ export const configure = sdk.Action.withInput(
     const s = await settingsYaml.read((s) => s).once()
     return {
       webApp: s?.['web-root'] !== webAppDisabled,
-      enableSignup: s?.['enable-signup'] ?? null,
+      enableSignup: s?.['enable-signup'] === true,
       attachmentFileSizeLimit: parseMegabytes(
         s?.['attachment-file-size-limit'],
       ),
@@ -206,7 +206,8 @@ export const configure = sdk.Action.withInput(
           ? undefined
           : webRoot
         : webAppDisabled,
-      'enable-signup': input.enableSignup ?? undefined,
+      // Off removes the key: ntfy's own default is off.
+      'enable-signup': input.enableSignup || undefined,
       'attachment-file-size-limit': formatMegabytes(
         input.attachmentFileSizeLimit,
       ),

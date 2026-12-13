@@ -21,14 +21,20 @@ const permissionLabels: Record<NtfyPermission, string> = {
 export const permissionLabel = (permission: NtfyPermission): string =>
   permissionLabels[permission]
 
+/** A new permission, or `remove` to delete the saved grant. */
+export type GrantChoice = NtfyPermission | 'remove'
+
 export const newPermissionSelect = (values: Record<NtfyPermission, string>) =>
   Value.select({
     name: i18n('New Permission'),
     description: i18n(
-      'Choose the permission to set for this exact topic or pattern.',
+      'Choose the permission to set for this exact topic or pattern, or remove its saved grant. Deny blocks access even where a broader pattern allows it; Remove deletes the grant, so broader patterns or the default of no access apply.',
     ),
     default: null,
-    values,
+    values: {
+      ...values,
+      remove: i18n('Remove — delete this saved grant'),
+    } satisfies Record<GrantChoice, string>,
   })
 
 type TopicGrant = {
@@ -94,28 +100,45 @@ export const existingTopicSelect = (
     }
   })
 
-/** Updates a grant without applying CLI username aliases. */
+/** Sets or removes a grant without applying CLI username aliases. */
 export const setTopicGrant = async (
   username: string,
   topic: string,
-  permission: NtfyPermission,
+  choice: GrantChoice,
 ): Promise<void> => {
-  if (topic === noTopic) {
+  // An empty topic would make the DELETE below reset every grant the
+  // principal holds.
+  if (topic === noTopic || !topic) {
     throw new Error(
       i18n('No existing topics available — switch to "Enter New".'),
     )
   }
+  const remove = choice === 'remove'
+  if (remove) {
+    const holder = (await listUsers()).find((u) => u.username === username)
+    if (!holder?.grants.some((g) => g.topic === topic)) {
+      throw new Error(
+        i18n('There is no saved grant on "${topic}" to remove.', { topic }),
+      )
+    }
+  }
 
   const { baseUrl, authHeader } = await adminAuth()
   const res = await fetch(`${baseUrl}/v1/users/access`, {
-    method: 'PUT',
+    method: remove ? 'DELETE' : 'PUT',
     headers: { Authorization: authHeader, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, topic, permission }),
+    body: JSON.stringify(
+      remove ? { username, topic } : { username, topic, permission: choice },
+    ),
   })
   if (!res.ok) {
     const body = await res.json().catch(() => null)
     const detail =
       typeof body?.error === 'string' ? body.error : `HTTP ${res.status}`
-    throw new Error(i18n('Failed to set topic access: ${detail}', { detail }))
+    throw new Error(
+      remove
+        ? i18n('Failed to remove topic access: ${detail}', { detail })
+        : i18n('Failed to set topic access: ${detail}', { detail }),
+    )
   }
 }

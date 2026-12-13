@@ -102,7 +102,7 @@ export const grantUserTopicAccess = sdk.Action.withInput(
   async ({ effects }) => ({
     name: i18n('Grant User Topic Access'),
     description: i18n(
-      "Grant or deny a user a specific permission on a topic or pattern. Replaces any existing grant for that user/topic pair. After applying, the user's full current grant list is shown.",
+      "Grant, deny, or remove a user's permission on a topic or pattern. Replaces any existing grant for that user/topic pair. After applying, the user's full current grant list is shown.",
     ),
     warning: null,
     allowedStatuses: 'only-running',
@@ -135,11 +135,17 @@ export const grantUserTopicAccess = sdk.Action.withInput(
     return {
       version: '1',
       title: i18n('Topic Access Updated'),
-      message: i18n('user "${username}": ${perm} on "${topic}".', {
-        username,
-        perm: permissionLabel(permission),
-        topic,
-      }),
+      message:
+        permission === 'remove'
+          ? i18n('Removed the grant for user "${username}" on "${topic}".', {
+              username,
+              topic,
+            })
+          : i18n('user "${username}": ${perm} on "${topic}".', {
+              username,
+              perm: permissionLabel(permission),
+              topic,
+            }),
       result: {
         type: 'group',
         value: [
