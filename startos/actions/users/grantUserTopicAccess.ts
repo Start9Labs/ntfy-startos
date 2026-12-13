@@ -1,15 +1,12 @@
 import { sdk } from '../../sdk'
 import { i18n } from '../../i18n'
-import {
-  listUsers,
-  settingsFile,
-  withMainSub,
-  type NtfyPermission,
-} from '../../utils'
+import { listUsers } from '../../utils'
 import {
   existingTopicSelect,
   grantLabel,
+  newPermissionSelect,
   permissionLabel,
+  setTopicGrant,
 } from '../topicGrants'
 
 const { InputSpec, Value, Variants } = sdk
@@ -45,19 +42,15 @@ const inputSpec = InputSpec.of({
   topic: Value.union({
     name: i18n('Topic'),
     description: i18n(
-      "- Choose Existing: a topic or pattern that already has a grant, listed with every user's current permission on it\n- Enter New: any topic or pattern; * is a wildcard, so alerts_* matches every topic beginning with alerts_\n- Personal Namespace: every topic beginning with the user's name and an underscore",
+      "- Choose Existing: a topic or pattern with at least one saved grant, showing all grants for that exact entry\n- Enter New: any topic or pattern; * is a wildcard, so alerts_* matches every topic beginning with alerts_\n- Personal Namespace: every topic beginning with the user's name and an underscore",
     ),
     default: 'existing',
     variants: Variants.of({
       existing: {
         name: i18n('Choose Existing'),
         spec: InputSpec.of({
-          // "alerts_* — alice: read-only, bob: denied"
-          pattern: existingTopicSelect((topic, grants) =>
-            i18n('${topic} — ${grants}', {
-              topic,
-              grants: grants.map(grantLabel).join(', '),
-            }),
+          pattern: existingTopicSelect((grants) =>
+            grants.map(grantLabel).join(', '),
           ),
         }),
       },
@@ -95,18 +88,11 @@ const inputSpec = InputSpec.of({
       },
     }),
   }),
-  permission: Value.select({
-    name: i18n('New Permission'),
-    description: i18n(
-      "Replaces the user's current permission on the topic. This field always opens on Read & Write, whatever is set now: Choose Existing lists the current permissions.\n- Read & Write: subscribe and publish\n- Read Only: subscribe only\n- Write Only: publish only\n- Deny: no access, even where a broader pattern grants it",
-    ),
-    default: 'read-write',
-    values: {
-      'read-write': i18n('Read & Write — subscribe and publish'),
-      'read-only': i18n('Read Only — subscribe only'),
-      'write-only': i18n('Write Only — publish only'),
-      deny: i18n('Deny — no access'),
-    },
+  permission: newPermissionSelect({
+    'read-write': i18n('Read & Write — subscribe and publish'),
+    'read-only': i18n('Read Only — subscribe only'),
+    'write-only': i18n('Write Only — publish only'),
+    deny: i18n('Deny — no access'),
   }),
 })
 
@@ -128,7 +114,7 @@ export const grantUserTopicAccess = sdk.Action.withInput(
 
   async () => ({}),
 
-  async ({ effects, input }) => {
+  async ({ input }) => {
     const { username, permission } = input
 
     if (username === '_none') {
@@ -140,38 +126,8 @@ export const grantUserTopicAccess = sdk.Action.withInput(
         ? `${username}_*`
         : input.topic.value.pattern
 
-    if (topic === '_none') {
-      throw new Error(
-        i18n('No existing topics available — switch to "Enter New".'),
-      )
-    }
+    await setTopicGrant(username, topic, permission)
 
-    await withMainSub(
-      effects,
-      'ntfy-grant-user-topic-access-sub',
-      false,
-      async (sub) => {
-        const result = await sub.exec([
-          'ntfy',
-          'access',
-          '--config',
-          settingsFile,
-          username,
-          topic,
-          permission satisfies NtfyPermission,
-        ])
-        if (result.exitCode !== 0) {
-          const detail = String(
-            result.stderr || result.stdout || 'unknown error',
-          )
-          throw new Error(
-            i18n('Failed to set topic access: ${detail}', { detail }),
-          )
-        }
-      },
-    )
-
-    // Re-fetch so the result reflects any grants that were merged/overwritten.
     const updated = (await listUsers()).find((u) => u.username === username)
     const grants = updated?.grants ?? []
     grants.sort((a, b) => a.topic.localeCompare(b.topic))

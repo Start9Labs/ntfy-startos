@@ -46,9 +46,9 @@ One unmodified upstream image.
 | Subcontainer    | Purpose                                                                          |
 | --------------- | -------------------------------------------------------------------------------- |
 | `ntfy-main-sub` | The `primary` daemon — the one to `attach` to                                    |
-| `ntfy-*-sub`    | Temporary; one per action, each running ntfy's own CLI against the auth database |
+| `ntfy-*-sub`    | Temporary containers for actions that run ntfy's CLI against the auth database   |
 
-Every user, token, and access-control action runs `ntfy` in a short-lived container against the same `/data` mount rather than talking to the running server, so most of them work whether or not the daemon is healthy. The monitoring actions are the exception — they query the live server.
+Account and grant pickers read `/v1/users` on the running server. Both topic-access actions write through ntfy's admin API using the exact principal. Other user and publisher actions write through the CLI against the same `/data` mount.
 
 ## Volume and Data Layout
 
@@ -150,13 +150,13 @@ Picks the URL ntfy uses for attachment links and web push, from this interface's
 
 ### Users — Create User, Reset User Password, Delete User, Grant User Topic Access
 
-All four are **only available while the service is running** and all four operate on `auth.db` directly.
+All four are **only available while the service is running**.
 
 - **Create User** adds an account and shows a generated password once. **The new user can do nothing** until granted a topic.
 - **Reset User Password** generates a new password for any account including `admin`. The old one stops working; tokens do not.
 - **Delete User** removes an account with its grants and tokens. Admins cannot be deleted.
 - **Grant User Topic Access** sets one permission — read-write, read-only, write-only, or deny — on a topic or a wildcard pattern, replacing any existing grant for that pair. It can scope a user to their own `<username>_*` namespace in one step, and shows the user's full grant list afterwards.
-- **Its New Permission field always opens on Read & Write**, whatever is stored: the form is computed once, before a user and topic are picked, so it can't load the grant for the pair. Choose Existing lists each topic with its current grants instead (`alerts_* — alice: read-only, everyone: write-only`). A user who reports a grant "reset to read-write" most likely submitted the default.
+- **Choose Existing** lists saved grants for each exact topic or pattern at form open, not effective access from matching wildcard grants. The same distinction applies to **Set Anonymous Topic Access**.
 
 ### Publishers — Provision Publisher, Revoke Publisher
 
@@ -172,14 +172,13 @@ A pair for automation, and **both are callable by dependent packages** rather th
 Grants or denies unauthenticated access to a topic, which is how a topic becomes publicly readable or publicly writable.
 
 - **Cost:** seconds, and it is the deliberate way to reopen what `auth-default-access: deny-all` closed.
-- **Repeat safety:** idempotent per topic; the full list of anonymously-accessible topics is shown afterwards.
-- **Its New Permission field always opens on Read Only**, whatever is stored. Choose Existing lists each topic with its current anonymous grant (`announcements — everyone: read-only`, or `alerts_* — no anonymous grant`).
+- **Repeat safety:** idempotent for the same permission and topic or pattern. The result lists the stored anonymous grants, including denials.
 
 UnifiedPush has no dedicated action: `instructions.md` walks the user through a user with read-only on `up*` plus anonymous write-only on `up*`, the grants ntfy's UnifiedPush setup expects.
 
 ### Monitoring — Server Stats, Server Metrics
 
-Read-only, only while running, and the two that go through the live server. Server Stats uses the stored admin token, so it fails with a clear message if Set Admin Password was never run. Server Metrics reads the loopback-only Prometheus endpoint, which takes no token, and returns its output: throughput, topic and subscriber counts, attachment storage, and delivery stats.
+Both query the running server without writing any state. Server Stats uses the stored admin token, so it fails with a clear message if Set Admin Password was never run. Server Metrics reads the loopback-only Prometheus endpoint, which takes no token, and returns its output: throughput, topic and subscriber counts, attachment storage, and delivery stats.
 
 ## Tasks
 
