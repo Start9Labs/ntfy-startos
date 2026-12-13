@@ -86,15 +86,15 @@ Within `settings.yaml`:
 
 Seven settings depart from upstream's defaults:
 
-| Key                          | Here             | Upstream     | Why                                                                                                           |
-| ---------------------------- | ---------------- | ------------ | ------------------------------------------------------------------------------------------------------------- |
-| `auth-default-access`        | `deny-all`       | `read-write` | A personal server should not be a world-writable relay on first boot                                          |
-| `enable-login`               | `true`           | `false`      | Accounts are the whole access model here, so the login page has to exist                                      |
-| `behind-proxy`               | `true`           | `false`      | StartOS terminates TLS in front of ntfy; without this every client looks like one IP to the rate limiter      |
-| `enable-metrics`             | `true`           | `false`      | Backs the Server Stats action                                                                                 |
-| `metrics-listen-http`        | `127.0.0.1:9090` | none         | Serves `/metrics` on loopback only, for the Server Stats action, instead of on the Web UI                     |
-| `attachment-expiry-duration` | derived          | `3h`         | Covers normal message retention without shortening the previous scheduled upload window                     |
-| `web-push-email-address`     | a placeholder    | none         | ntfy refuses to start on a partial web-push configuration; Configure is where you replace it                  |
+| Key                          | Here             | Upstream     | Why                                                                                                      |
+| ---------------------------- | ---------------- | ------------ | -------------------------------------------------------------------------------------------------------- |
+| `auth-default-access`        | `deny-all`       | `read-write` | A personal server should not be a world-writable relay on first boot                                     |
+| `enable-login`               | `true`           | `false`      | Accounts are the whole access model here, so the login page has to exist                                 |
+| `behind-proxy`               | `true`           | `false`      | StartOS terminates TLS in front of ntfy; without this every client looks like one IP to the rate limiter |
+| `enable-metrics`             | `true`           | `false`      | Backs the Server Stats action                                                                            |
+| `metrics-listen-http`        | `127.0.0.1:9090` | none         | Serves `/metrics` on loopback only, for the Server Stats action, instead of on the Web UI                |
+| `attachment-expiry-duration` | derived          | `3h`         | Covers normal message retention without shortening the previous scheduled upload window                  |
+| `web-push-email-address`     | a placeholder    | none         | ntfy refuses to start on a partial web-push configuration; Configure is where you replace it             |
 
 `store.json` holds `adminToken` — a never-expiring admin token minted at setup so Server Stats and the user actions can authenticate against ntfy's admin API without keeping the password. Tokens survive password changes, so rotating the admin password does not invalidate it. It also holds `primaryUrl`, the URL chosen in Set Base URL.
 

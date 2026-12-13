@@ -11,6 +11,10 @@ import {
 
 export const webAppDisabled = 'disable'
 
+// ntfy refuses to start with partial web-push config, so a blank Configure
+// field falls back to this placeholder.
+export const placeholderVapidEmail = 'admin@ntfy.local'
+
 export const webAppEnabled = (settings: { 'web-root'?: string } | null) =>
   settings?.['web-root'] !== webAppDisabled
 
@@ -31,9 +35,9 @@ const secondsPerUnit: Record<string, number> = {
 /** Converts an ntfy duration to hours; does not validate it. */
 export function durationHours(value: string): number {
   let seconds = 0
-  for (const [, quantity, unit] of value.toLowerCase().matchAll(
-    /(\d+(?:\.\d*)?|\.\d+)\s*(ns|[uµμ]s|ms|[dhms])[a-z]*/g,
-  )) {
+  for (const [, quantity, unit] of value
+    .toLowerCase()
+    .matchAll(/(\d+(?:\.\d*)?|\.\d+)\s*(ns|[uµμ]s|ms|[dhms])[a-z]*/g)) {
     seconds += Number(quantity) * secondsPerUnit[unit]
   }
   return (value.startsWith('-') ? -seconds : seconds) / secondsPerUnit.h
@@ -67,7 +71,7 @@ const rawSettings = z.looseObject({
   X: optionalDuration,
   // Upstream default: none. ntfy refuses to start with partial web-push config,
   // so we provide a placeholder email to satisfy it — users override via Configure.
-  'web-push-email-address': z.string().catch('admin@ntfy.local'),
+  'web-push-email-address': z.string().catch(placeholderVapidEmail),
 
   // --- Tier 3: upstream defaults kept (absent in file → ntfy uses its own) ---
   'base-url': z.string().optional().catch(undefined),

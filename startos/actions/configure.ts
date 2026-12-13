@@ -1,5 +1,6 @@
 import {
   durationHours,
+  placeholderVapidEmail,
   settingsYaml,
   webAppDisabled,
   webAppEnabled,
@@ -221,7 +222,8 @@ export const configure = sdk.Action.withInput(
           input.visitorDailyBandwidthLimit,
         ),
         'cache-duration': formatHours(input.cacheDuration),
-        'web-push-email-address': input.vapidEmail?.trim() || undefined,
+        'web-push-email-address':
+          input.vapidEmail?.trim() || placeholderVapidEmail,
         'log-level': input.logLevel,
       }
     })

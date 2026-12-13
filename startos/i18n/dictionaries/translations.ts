@@ -782,7 +782,7 @@ export default {
     214: 'tout le monde (${username})',
     215: 'aucune autorisation anonyme explicite',
     223: 'Application web',
-    224: "Sert l’application web NTFY à cette adresse. La désactivation arrête les notifications du navigateur, y compris celles de l’application sur l’écran d’accueil iOS, et désactive la découverte UnifiedPush. Les règles d’accès aux sujets ne changent pas.",
+    224: 'Sert l’application web NTFY à cette adresse. La désactivation arrête les notifications du navigateur, y compris celles de l’application sur l’écran d’accueil iOS, et désactive la découverte UnifiedPush. Les règles d’accès aux sujets ne changent pas.',
     225: 'Par défaut : activé',
     226: 'API',
     227: "L'API NTFY, pour les applications mobiles et les scripts. L'application web est désactivée dans Configurer.",

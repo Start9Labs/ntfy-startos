@@ -117,7 +117,9 @@ async function mutateTopicGrant({ method, grant }: GrantMutation) {
     const body = await res.json().catch(() => null)
     const detail =
       typeof body?.error === 'string' ? body.error : `HTTP ${res.status}`
-    throw new Error(i18n('Failed to update topic access: ${detail}', { detail }))
+    throw new Error(
+      i18n('Failed to update topic access: ${detail}', { detail }),
+    )
   }
 }
 
