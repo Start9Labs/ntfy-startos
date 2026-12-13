@@ -1,6 +1,6 @@
 import { i18n } from '../../i18n'
 import { sdk } from '../../sdk'
-import { listUsers, metricsListen, uiPort } from '../../utils'
+import { isAnonymous, listUsers, metricsListen, uiPort } from '../../utils'
 
 // A plain (unlabelled) Prometheus sample: `name value`.
 function parseMetric(text: string, name: string): number | null {
@@ -23,7 +23,7 @@ export const serverStats = sdk.Action.withoutInput(
   async ({ effects }) => ({
     name: i18n('Server Stats'),
     description: i18n(
-      'View message counts, open subscriptions, accounts, attachment storage, and UnifiedPush deliveries.',
+      'View message counts, open subscriptions, accounts, attachment storage, and UnifiedPush publishes.',
     ),
     warning: null,
     allowedStatuses: 'only-running',
@@ -32,8 +32,7 @@ export const serverStats = sdk.Action.withoutInput(
   }),
 
   async ({ effects }) => {
-    // /v1/stats is the persisted all-time publish count; the rest comes from
-    // the loopback-only Prometheus endpoint, which ntfy refreshes each minute.
+    // Message totals survive restarts; Prometheus counters do not.
     const [statsRes, metricsRes] = await Promise.all([
       fetch(`http://localhost:${uiPort}/v1/stats`),
       fetch(`http://${metricsListen}/metrics`),
@@ -56,13 +55,11 @@ export const serverStats = sdk.Action.withoutInput(
     const metrics = await metricsRes.text()
     const metric = (name: string) => parseMetric(metrics, name)
 
-    // Users vs. publishers needs the admin API; without the token (setup not
-    // run yet) those two rows read n/a rather than failing the whole action.
-    // ntfy's anonymous pseudo-user "*" is not an account.
+    // Missing admin credentials do not block the public counters.
     let humans: number | null = null
     let publishers: number | null = null
     try {
-      const users = (await listUsers()).filter((u) => u.role !== 'anonymous')
+      const users = (await listUsers()).filter((user) => !isAnonymous(user))
       publishers = users.filter((u) => u.username.startsWith('pkg_')).length
       humans = users.length - publishers
     } catch {}
@@ -98,10 +95,7 @@ export const serverStats = sdk.Action.withoutInput(
         value: [
           group(i18n('Messages'), [
             single(i18n('Published (all time)'), stats.messages ?? null),
-            single(
-              i18n('Kept for offline clients'),
-              metric('ntfy_messages_cached_total'),
-            ),
+            single(i18n('Cached'), metric('ntfy_messages_cached_total')),
             single(
               i18n('Failed since NTFY started'),
               metric('ntfy_messages_published_failure'),
@@ -123,7 +117,7 @@ export const serverStats = sdk.Action.withoutInput(
           ]),
           group(i18n('UnifiedPush'), [
             single(
-              i18n('Delivered since NTFY started'),
+              i18n('Publishes since NTFY started'),
               metric('ntfy_unifiedpush_published_success'),
             ),
           ]),

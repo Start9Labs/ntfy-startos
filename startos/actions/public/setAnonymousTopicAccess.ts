@@ -2,11 +2,11 @@ import { sdk } from '../../sdk'
 import { i18n } from '../../i18n'
 import { anonymousUsername, isAnonymous, listUsers } from '../../utils'
 import {
+  applyTopicGrant,
   existingTopicSelect,
   grantLabel,
   newPermissionSelect,
   permissionLabel,
-  setTopicGrant,
 } from '../topicGrants'
 
 const { InputSpec, Value, Variants } = sdk
@@ -69,7 +69,7 @@ export const setAnonymousTopicAccess = sdk.Action.withInput(
   async ({ effects }) => ({
     name: i18n('Set Anonymous Topic Access'),
     description: i18n(
-      'Grant, deny, or remove unauthenticated access to a topic. After applying, the full list of saved anonymous grants is shown, including denials.',
+      'Set or remove a saved grant for unauthenticated clients. Removing an entry can leave access through another matching grant. After applying, saved anonymous grants are shown, including denials.',
     ),
     warning: null,
     allowedStatuses: 'only-running',
@@ -85,7 +85,7 @@ export const setAnonymousTopicAccess = sdk.Action.withInput(
     const { permission } = input
     const topic = input.topic.value.pattern
 
-    await setTopicGrant(anonymousUsername, topic, permission)
+    await applyTopicGrant(anonymousUsername, topic, permission)
 
     const anon = (await listUsers()).find(isAnonymous)
     const grants = anon?.grants ?? []

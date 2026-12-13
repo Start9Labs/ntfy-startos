@@ -2,11 +2,11 @@ import { sdk } from '../../sdk'
 import { i18n } from '../../i18n'
 import { listUsers } from '../../utils'
 import {
+  applyTopicGrant,
   existingTopicSelect,
   grantLabel,
   newPermissionSelect,
   permissionLabel,
-  setTopicGrant,
 } from '../topicGrants'
 
 const { InputSpec, Value, Variants } = sdk
@@ -102,7 +102,7 @@ export const grantUserTopicAccess = sdk.Action.withInput(
   async ({ effects }) => ({
     name: i18n('Grant User Topic Access'),
     description: i18n(
-      "Grant, deny, or remove a user's permission on a topic or pattern. Replaces any existing grant for that user/topic pair. After applying, the user's full current grant list is shown.",
+      "Grant, deny, or remove a user's permission on a topic or pattern. Removing a reservation owner's grant also removes its associated anonymous grant. After applying, the user's saved grants are shown.",
     ),
     warning: null,
     allowedStatuses: 'only-running',
@@ -126,7 +126,7 @@ export const grantUserTopicAccess = sdk.Action.withInput(
         ? `${username}_*`
         : input.topic.value.pattern
 
-    await setTopicGrant(username, topic, permission)
+    await applyTopicGrant(username, topic, permission)
 
     const updated = (await listUsers()).find((u) => u.username === username)
     const grants = updated?.grants ?? []

@@ -1,13 +1,17 @@
-import { settingsYaml } from './fileModels/settings.yaml'
+import {
+  effectiveAttachmentExpiry,
+  settingsYaml,
+  webAppEnabled,
+} from './fileModels/settings.yaml'
 import { i18n } from './i18n'
 import { sdk } from './sdk'
-import { mainMounts, settingsFile, uiPort, webAppDisabled } from './utils'
+import { mainMounts, settingsFile, uiPort } from './utils'
 
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info(i18n('Starting NTFY!'))
 
   const settings = await settingsYaml.read().const(effects)
-  const webApp = settings?.['web-root'] !== webAppDisabled
+  const webApp = webAppEnabled(settings)
 
   const appSub = sdk.SubContainer.of(
     effects,
@@ -19,7 +23,15 @@ export const main = sdk.setupMain(async ({ effects }) => {
   return sdk.Daemons.of(effects).addDaemon('primary', {
     subcontainer: appSub,
     exec: {
-      command: ['ntfy', 'serve', '--config', settingsFile],
+      command: [
+        'ntfy',
+        'serve',
+        '--config',
+        settingsFile,
+        `--attachment-expiry-duration=${effectiveAttachmentExpiry(settings)}`,
+        // Disabling web routes alone does not stop existing push subscriptions.
+        ...(webApp ? [] : ['--web-push-public-key=']),
+      ],
     },
     ready: {
       display: webApp ? i18n('Web Interface') : i18n('API'),

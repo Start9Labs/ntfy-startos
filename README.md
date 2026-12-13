@@ -78,9 +78,9 @@ Within `settings.yaml`:
 
 **Kept in step with Set Base URL** — `base-url`, rewritten on every init from the URL chosen in Set Base URL (see [Network Access and Interfaces](#network-access-and-interfaces)). ntfy refuses to start without it, because web push and attachments are configured.
 
-**Kept in step with message retention** — `attachment-expiry-duration`, rewritten on every init and by Configure to equal `cache-duration`, or `12h` while that is blank.
+**Derived at daemon launch** — the effective attachment expiry is the larger of the message retention and the configured upload window (`attachment-expiry-duration`, 12 hours by default). ntfy caps each attachment at its message's expiry. For delayed messages it measures attachment lifetime from upload, not delivery. Existing expiry timestamps and tier limits are unchanged.
 
-**Yours** — everything the Configure action exposes: the web app on/off (`web-root`), self-registration, the three attachment limits, the per-user daily bandwidth budget, message retention, the VAPID contact email, and the log level. Leaving a field blank removes the key, which hands the setting back to ntfy's own default; switching self-registration off does the same, ntfy's default being off. Turning the web app off writes `web-root: disable`; turning it back on removes the key, unless it held a hand-set path such as `/app`, which is kept.
+**Yours** — everything the Configure action exposes: the web app on/off (`web-root`), self-registration, the three attachment limits, the per-user daily bandwidth budget, message retention, the VAPID contact email, and the log level. Leaving a field blank removes the key, which hands the setting back to ntfy's own default; switching self-registration off clears its key. Saving with the web app already on preserves a custom path. Turning it off replaces the path with `disable`; turning it back on uses `/`.
 
 **Anything else** — the shape is a `z.looseObject`, so a key the package does not model survives every write. A setting ntfy supports but Configure does not can be added to the file by hand.
 
@@ -93,7 +93,7 @@ Seven settings depart from upstream's defaults:
 | `behind-proxy`               | `true`           | `false`      | StartOS terminates TLS in front of ntfy; without this every client looks like one IP to the rate limiter      |
 | `enable-metrics`             | `true`           | `false`      | Backs the Server Stats action                                                                                 |
 | `metrics-listen-http`        | `127.0.0.1:9090` | none         | Serves `/metrics` on loopback only, for the Server Stats action, instead of on the Web UI                     |
-| `attachment-expiry-duration` | `cache-duration` | `3h`         | Follows message retention (`12h` by default), so an attachment cannot expire before the message linking to it |
+| `attachment-expiry-duration` | derived          | `3h`         | Covers normal message retention without shortening the previous scheduled upload window                     |
 | `web-push-email-address`     | a placeholder    | none         | ntfy refuses to start on a partial web-push configuration; Configure is where you replace it                  |
 
 `store.json` holds `adminToken` — a never-expiring admin token minted at setup so Server Stats and the user actions can authenticate against ntfy's admin API without keeping the password. Tokens survive password changes, so rotating the admin password does not invalidate it. It also holds `primaryUrl`, the URL chosen in Set Base URL.
@@ -112,7 +112,7 @@ One interface, serving the web app and the subscribe/publish API. The Prometheus
 
 The port is bound on the `ui-multi` MultiHost and is not masked.
 
-**The web app can be turned off in Configure** (`web-root: disable`). The interface then reads **API**, with type `api`, so StartOS drops Open UI; its id and addresses stay the same. ntfy answers 404 on `/`, `/static/*`, `/docs/*`, `/config.js`, and the `/<topic>` page, including the UnifiedPush discovery reply to `GET /<topic>?up=1`. It also turns off its web push endpoints (`/manifest.webmanifest`, `/v1/webpush`), so browser notifications stop. What stays: the whole subscribe/publish API, the Matrix push gateway, `/file/*` attachment downloads, and the anonymous `/v1/health`, `/v1/config`, `/v1/stats` (the all-time message count), and `/v1/account` endpoints. ntfy's own `require-login: true` is not offered: it redirects to the login page inside the browser and changes nothing the server returns. It can be added to `settings.yaml` by hand.
+**The web app can be turned off in Configure** (`web-root: disable`). The interface then reads **API**, with type `api`, so StartOS drops Open UI; its id and addresses stay the same. ntfy answers 404 on `/`, `/static/*`, `/docs/*`, `/config.js`, and the `/<topic>` page, including the UnifiedPush discovery reply to `GET /<topic>?up=1`. It also disables `/manifest.webmanifest` and `/v1/webpush`. The daemon disables delivery to existing browser subscriptions without deleting the subscriptions or VAPID keys. What stays: the whole subscribe/publish API, the Matrix push gateway, `/file/*` attachment downloads, and the anonymous `/v1/health`, `/v1/config`, `/v1/stats` (the all-time message count), and `/v1/account` endpoints. ntfy's own `require-login: true` is not offered: it redirects to the login page inside the browser and changes nothing the server returns. It can be added to `settings.yaml` by hand.
 
 **`base-url` is one of this interface's HTTPS addresses**, chosen with Set Base URL (`sdk.setupPrimaryUrl` with `ssl: true`). ntfy builds attachment download links from it, and labels each web push with `<base-url>/<topic>`; the web app's service worker shows a push only if that matches a subscription it made from its own origin. A browser subscribes over HTTPS, so a plain-HTTP `base-url` would never match. While the chosen address is gone, `base-url` follows the preferred HTTPS address (a public domain, then `.local`) and an `important` task asks for a new choice; the choice itself is kept, and is used again when it returns. Open UI opens the same URL (`preferredLauncherAddress`).
 
@@ -156,11 +156,11 @@ Picks the URL ntfy uses for attachment links and web push, from this interface's
 
 All four are **only available while the service is running**.
 
-- **Create User** adds an account and shows a generated password once. **The new user can do nothing** until granted a topic.
+- **Create User** adds an account and shows a generated password once. It does not grant access to private topics.
 - **Reset User Password** generates a new password for any account including `admin`. The old one stops working; tokens do not.
 - **Delete User** removes an account with its grants and tokens. Admins cannot be deleted.
 - **Grant User Topic Access** sets one permission — read-write, read-only, write-only, or deny — on a topic or a wildcard pattern, replacing any existing grant for that pair, or removes the saved grant. It can scope a user to their own `<username>_*` namespace in one step, and shows the user's full grant list afterwards.
-- **Remove is not Deny.** Deny stores a grant that blocks access even where a broader pattern allows it. Remove deletes the grant (`DELETE /v1/users/access` for that exact user and pattern), so broader patterns, or else `deny-all`, decide. Removing a pair with no saved grant is an error, not a silent success; the topic is never empty, since an empty topic would reset every grant the principal holds.
+- **Remove is not Deny.** Remove resets the saved grant through ntfy's admin API. Other matching grants, including anonymous grants, can still apply. Removing a reservation owner's grant also removes its associated anonymous grant. A missing saved grant is an error; the package never sends an empty topic, which would reset the principal's entire ACL.
 - **Choose Existing** lists saved grants for each exact topic or pattern at form open, not effective access from matching wildcard grants. The same distinction applies to **Set Anonymous Topic Access**.
 
 ### Publishers — Provision Publisher, Revoke Publisher
@@ -174,7 +174,7 @@ A pair for automation, and **both are callable by dependent packages** rather th
 
 ### Public Access — Set Anonymous Topic Access
 
-Grants, denies, or removes unauthenticated access to a topic, which is how a topic becomes publicly readable or publicly writable, and how it stops being so. Remove works as in Grant User Topic Access, on the anonymous principal `*`.
+Sets or removes saved grants for the anonymous principal `*`. Removing an exact grant does not block access allowed by a matching wildcard.
 
 - **Cost:** seconds, and it is the deliberate way to reopen what `auth-default-access: deny-all` closed.
 - **Repeat safety:** idempotent for the same permission and topic or pattern. The result lists the stored anonymous grants, including denials.
@@ -185,13 +185,13 @@ UnifiedPush has no dedicated action: `instructions.md` walks the user through a 
 
 Read-only and only while running: it queries the running server and writes no state.
 
-- **Messages:** published all time (ntfy's persisted `/v1/stats` counter), kept in the cache for offline clients, and failed publishes since NTFY started.
+- **Messages:** published all time (ntfy's `/v1/stats` counter, persisted periodically), cached, and failed publishes since NTFY started.
 - **Active Connections:** open subscriptions and active topics.
 - **Accounts:** users and publishers (`pkg_*`), from the admin API with the stored token. Both read n/a until Set Admin Password has run.
 - **Attachments:** storage used.
-- **UnifiedPush:** messages delivered since NTFY started, Matrix-gateway pushes included.
+- **UnifiedPush:** successful publishes since NTFY started, including Matrix-gateway publishes. This does not count receipt by devices.
 
-Everything but the account counts comes from the loopback-only Prometheus endpoint, which ntfy refreshes once a minute, so a count can lag by up to that long.
+The cache, connections and attachment usage gauges come from the loopback-only Prometheus endpoint and can lag by a manager interval. The publish counters are updated when a publish runs.
 
 ## Tasks
 

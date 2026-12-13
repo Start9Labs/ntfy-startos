@@ -1,7 +1,11 @@
-import { settingsYaml } from '../fileModels/settings.yaml'
+import {
+  durationHours,
+  settingsYaml,
+  webAppDisabled,
+  webAppEnabled,
+} from '../fileModels/settings.yaml'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
-import { attachmentExpiry, webAppDisabled } from '../utils'
 
 const { InputSpec, Value } = sdk
 
@@ -9,7 +13,7 @@ const inputSpec = InputSpec.of({
   webApp: Value.toggle({
     name: i18n('Web App'),
     description: i18n(
-      'Serve the NTFY web app at this address. The app keeps nothing on the server and every topic still needs a login, but anyone who reaches the address can load it and see that NTFY runs here. Turn it off if you use only the phone apps, scripts, and these actions; browser notifications, including the iOS Home Screen app, then stop working.',
+      'Serve the NTFY web app at this address. Turning it off stops browser notifications, including the iOS Home Screen app, and disables UnifiedPush discovery. Topic access rules do not change.',
     ),
     default: true,
     footnote: i18n('Default: enabled'),
@@ -17,7 +21,7 @@ const inputSpec = InputSpec.of({
   enableSignup: Value.toggle({
     name: i18n('Allow Self-Registration'),
     description: i18n(
-      'When enabled, anyone reaching this server can register an account. New users have no topic access until the admin runs "Grant User Topic Access".',
+      'Allow anyone who can reach this server to register an account. Registration does not grant access to private topics.',
     ),
     default: false,
     footnote: i18n('Default: disabled'),
@@ -77,7 +81,7 @@ const inputSpec = InputSpec.of({
   cacheDuration: Value.number({
     name: i18n('Message Retention'),
     description: i18n(
-      'How long messages, and the attachments they link to, are kept. Offline clients receive messages published within this window when they reconnect.',
+      'How long messages are kept for offline clients. Attachments sent without a delay follow this setting; scheduled attachments can expire earlier than their messages.',
     ),
     required: false,
     default: null,
@@ -140,10 +144,10 @@ export const configure = sdk.Action.withInput(
 
   inputSpec,
 
-  async ({ effects }) => {
-    const s = await settingsYaml.read((s) => s).once()
+  async () => {
+    const s = await settingsYaml.read().once()
     return {
-      webApp: s?.['web-root'] !== webAppDisabled,
+      webApp: webAppEnabled(s),
       enableSignup: s?.['enable-signup'] === true,
       attachmentFileSizeLimit: parseMegabytes(
         s?.['attachment-file-size-limit'],
@@ -195,35 +199,31 @@ export const configure = sdk.Action.withInput(
       )
     }
 
-    // Turning the app back on keeps a hand-set web-root such as /app.
-    const webRoot =
-      (await settingsYaml.read((s) => s['web-root']).once()) ?? undefined
-    const cacheDuration = formatHours(input.cacheDuration)
-
-    await settingsYaml.merge(effects, {
-      'web-root': input.webApp
-        ? webRoot === webAppDisabled
-          ? undefined
-          : webRoot
-        : webAppDisabled,
-      // Off removes the key: ntfy's own default is off.
-      'enable-signup': input.enableSignup || undefined,
-      'attachment-file-size-limit': formatMegabytes(
-        input.attachmentFileSizeLimit,
-      ),
-      'attachment-total-size-limit': formatMegabytes(
-        input.attachmentTotalSizeLimit,
-      ),
-      'visitor-attachment-total-size-limit': formatMegabytes(
-        input.visitorAttachmentLimit,
-      ),
-      'visitor-attachment-daily-bandwidth-limit': formatMegabytes(
-        input.visitorDailyBandwidthLimit,
-      ),
-      'cache-duration': cacheDuration,
-      'attachment-expiry-duration': attachmentExpiry(cacheDuration),
-      'web-push-email-address': input.vapidEmail?.trim() || undefined,
-      'log-level': input.logLevel,
+    await settingsYaml.update(effects, (settings) => {
+      if (!settings) throw new Error(i18n('NTFY settings file not found.'))
+      let webRoot = settings['web-root']
+      if (!input.webApp) webRoot = webAppDisabled
+      else if (!webAppEnabled(settings)) webRoot = undefined
+      return {
+        ...settings,
+        'web-root': webRoot,
+        'enable-signup': input.enableSignup || undefined,
+        'attachment-file-size-limit': formatMegabytes(
+          input.attachmentFileSizeLimit,
+        ),
+        'attachment-total-size-limit': formatMegabytes(
+          input.attachmentTotalSizeLimit,
+        ),
+        'visitor-attachment-total-size-limit': formatMegabytes(
+          input.visitorAttachmentLimit,
+        ),
+        'visitor-attachment-daily-bandwidth-limit': formatMegabytes(
+          input.visitorDailyBandwidthLimit,
+        ),
+        'cache-duration': formatHours(input.cacheDuration),
+        'web-push-email-address': input.vapidEmail?.trim() || undefined,
+        'log-level': input.logLevel,
+      }
     })
 
     return {
@@ -244,9 +244,7 @@ function parseMegabytes(value: string | undefined): number | null {
 }
 
 function parseHours(value: string | undefined): number | null {
-  if (!value) return null
-  const n = parseInt(value, 10)
-  return Number.isFinite(n) ? n : null
+  return value ? Math.trunc(durationHours(value)) : null
 }
 
 function formatMegabytes(value: number | null): string | undefined {

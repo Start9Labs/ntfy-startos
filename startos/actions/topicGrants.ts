@@ -28,7 +28,7 @@ export const newPermissionSelect = (values: Record<NtfyPermission, string>) =>
   Value.select({
     name: i18n('New Permission'),
     description: i18n(
-      'Choose the permission to set for this exact topic or pattern, or remove its saved grant. Deny blocks access even where a broader pattern allows it; Remove deletes the grant, so broader patterns or the default of no access apply.',
+      'Choose a permission for this exact topic or pattern. Remove deletes the saved grant without setting a Deny. Other matching grants can still apply.',
     ),
     default: null,
     values: {
@@ -100,45 +100,54 @@ export const existingTopicSelect = (
     }
   })
 
-/** Sets or removes a grant without applying CLI username aliases. */
-export const setTopicGrant = async (
-  username: string,
-  topic: string,
-  choice: GrantChoice,
-): Promise<void> => {
-  // An empty topic would make the DELETE below reset every grant the
-  // principal holds.
-  if (topic === noTopic || !topic) {
-    throw new Error(
-      i18n('No existing topics available — switch to "Enter New".'),
-    )
-  }
-  const remove = choice === 'remove'
-  if (remove) {
-    const holder = (await listUsers()).find((u) => u.username === username)
-    if (!holder?.grants.some((g) => g.topic === topic)) {
-      throw new Error(
-        i18n('There is no saved grant on "${topic}" to remove.', { topic }),
-      )
-    }
-  }
+type GrantTarget = { username: string; topic: string }
 
+type GrantMutation =
+  | { method: 'PUT'; grant: GrantTarget & { permission: NtfyPermission } }
+  | { method: 'DELETE'; grant: GrantTarget }
+
+async function mutateTopicGrant({ method, grant }: GrantMutation) {
   const { baseUrl, authHeader } = await adminAuth()
   const res = await fetch(`${baseUrl}/v1/users/access`, {
-    method: remove ? 'DELETE' : 'PUT',
+    method,
     headers: { Authorization: authHeader, 'Content-Type': 'application/json' },
-    body: JSON.stringify(
-      remove ? { username, topic } : { username, topic, permission: choice },
-    ),
+    body: JSON.stringify(grant),
   })
   if (!res.ok) {
     const body = await res.json().catch(() => null)
     const detail =
       typeof body?.error === 'string' ? body.error : `HTTP ${res.status}`
+    throw new Error(i18n('Failed to update topic access: ${detail}', { detail }))
+  }
+}
+
+/** Removing a reservation's owner grant also removes its anonymous grant. */
+async function removeTopicGrant(target: GrantTarget): Promise<void> {
+  const { username, topic } = target
+  const holder = (await listUsers()).find((user) => user.username === username)
+  if (!holder?.grants.some((grant) => grant.topic === topic)) {
     throw new Error(
-      remove
-        ? i18n('Failed to remove topic access: ${detail}', { detail })
-        : i18n('Failed to set topic access: ${detail}', { detail }),
+      i18n('There is no saved grant on "${topic}" to remove.', { topic }),
     )
   }
+  await mutateTopicGrant({ method: 'DELETE', grant: target })
+}
+
+/** Applies a grant choice without resolving CLI username aliases. */
+export async function applyTopicGrant(
+  username: string,
+  topic: string,
+  choice: GrantChoice,
+): Promise<void> {
+  // An empty pattern would reset the entire principal's ACL on DELETE.
+  if (!topic || topic === noTopic) {
+    throw new Error(
+      i18n('No existing topics available — switch to "Enter New".'),
+    )
+  }
+  if (choice === 'remove') return removeTopicGrant({ username, topic })
+  await mutateTopicGrant({
+    method: 'PUT',
+    grant: { username, topic, permission: choice },
+  })
 }

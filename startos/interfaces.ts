@@ -1,15 +1,11 @@
-import { settingsYaml } from './fileModels/settings.yaml'
+import { settingsYaml, webAppEnabled } from './fileModels/settings.yaml'
 import { i18n } from './i18n'
 import { primaryUrl } from './primaryUrl'
 import { sdk } from './sdk'
-import { uiHostId, uiInterfaceId, uiPort, webAppDisabled } from './utils'
+import { uiHostId, uiInterfaceId, uiPort } from './utils'
 
 export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
-  // With the web app off, the address serves only the API: label it so, and
-  // drop Open UI, which StartOS shows only for a `ui` interface.
-  const webApp =
-    (await settingsYaml.read((s) => s['web-root']).const(effects)) !==
-    webAppDisabled
+  const webApp = (await settingsYaml.read(webAppEnabled).const(effects)) ?? true
 
   const uiMulti = sdk.MultiHost.of(effects, uiHostId)
   const uiMultiOrigin = await uiMulti.bindPort(uiPort, {
