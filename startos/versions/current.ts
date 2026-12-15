@@ -1,18 +1,18 @@
 import { VersionInfo, IMPOSSIBLE } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '2.38.4:1',
+  version: '2.38.4:2',
   releaseNotes: {
     en_US:
-      'Fixed a possible hang during initial setup or user management. Stopping NTFY no longer waits for the web interface health check.',
+      'Both topic-access actions show saved grants beside existing topics and patterns. You must choose a new permission before saving. Configure can now turn off the web app, for servers used only through the phone apps, scripts, and actions. Server Stats and Server Metrics are merged into one Server Stats action, which now labels its message count correctly as all-time publishes. New attachments sent without a delay follow the default message retention. The topic-access actions can now remove a saved grant. Allow Self-Registration is now a plain switch, off by default.',
     es_ES:
-      'Se corrigió un posible bloqueo durante la configuración inicial o la gestión de usuarios. Al detenerse, NTFY ya no espera a que termine la comprobación del estado de la interfaz web.',
+      'Las dos acciones de acceso a temas muestran los permisos guardados junto a los temas y patrones existentes. Debes elegir un permiso nuevo antes de guardar. Configurar ahora puede desactivar la aplicación web, para servidores que solo se usan con las aplicaciones móviles, scripts y acciones. Estadísticas del servidor y Métricas del servidor se unen en una sola acción, Estadísticas del servidor, que ahora presenta correctamente su recuento de mensajes como el total de publicaciones. Los adjuntos nuevos enviados sin demora siguen la retención predeterminada de los mensajes. Las acciones de acceso a temas ahora pueden eliminar un permiso guardado. Permitir autorregistro es ahora un interruptor simple, desactivado por defecto.',
     de_DE:
-      'Ein Fehler, durch den die Einrichtung oder die Benutzerverwaltung hängen bleiben konnte, wurde behoben. Beim Anhalten wartet NTFY nicht mehr auf die Statusprüfung der Weboberfläche.',
+      'Beide Aktionen für den Themenzugriff zeigen gespeicherte Berechtigungen neben vorhandenen Themen und Mustern an. Vor dem Speichern musst du eine neue Berechtigung wählen. Unter Konfigurieren lässt sich die Web-App jetzt ausschalten, für Server, die nur über die Handy-Apps, Skripte und Aktionen genutzt werden. Server-Statistiken und Server-Metriken sind zu einer Aktion Server-Statistiken zusammengeführt, deren Nachrichtenzahl jetzt korrekt als Gesamtzahl der Veröffentlichungen ausgewiesen ist. Neue Anhänge ohne Sendeverzögerung folgen der Standardaufbewahrung für Nachrichten. Die Aktionen für den Themenzugriff können jetzt eine gespeicherte Berechtigung entfernen. Selbstregistrierung erlauben ist jetzt ein einfacher Schalter, standardmäßig aus.',
     pl_PL:
-      'Naprawiono błąd, który mógł zawiesić konfigurację początkową lub zarządzanie użytkownikami. NTFY nie czeka już przy zatrzymywaniu na zakończenie sprawdzania stanu interfejsu WWW.',
+      'Obie akcje dostępu do tematów pokazują zapisane uprawnienia obok istniejących tematów i wzorców. Przed zapisaniem musisz wybrać nowe uprawnienie. W akcji Konfiguruj można teraz wyłączyć aplikację webową, dla serwerów używanych wyłącznie przez aplikacje mobilne, skrypty i akcje. Statystyki serwera i Metryki serwera połączono w jedną akcję Statystyki serwera, która poprawnie przedstawia liczbę wiadomości jako wszystkie publikacje. Nowe załączniki wysłane bez opóźnienia podlegają domyślnemu okresowi przechowywania wiadomości. Akcje dostępu do tematów mogą teraz usuwać zapisane uprawnienia. Zezwól na samodzielną rejestrację to teraz zwykły przełącznik, domyślnie wyłączony.',
     fr_FR:
-      'Correction d’un blocage possible lors de la configuration initiale ou de la gestion des utilisateurs. NTFY s’arrête sans attendre la fin de la vérification de l’état de l’interface web.',
+      'Les deux actions d’accès aux sujets affichent les autorisations enregistrées à côté des sujets et modèles existants. Vous devez choisir une nouvelle autorisation avant d’enregistrer. Configurer peut désormais désactiver l’application web, pour les serveurs utilisés uniquement via les applications mobiles, des scripts et les actions. Statistiques du serveur et Métriques du serveur sont réunies en une seule action Statistiques du serveur, qui présente désormais correctement son nombre de messages comme le total des publications. Les nouvelles pièces jointes envoyées sans délai suivent la durée de conservation par défaut des messages. Les actions d’accès aux sujets peuvent désormais supprimer une autorisation enregistrée. Autoriser l’auto-inscription est désormais un simple interrupteur, désactivé par défaut.',
   },
   migrations: {
     up: async () => {},

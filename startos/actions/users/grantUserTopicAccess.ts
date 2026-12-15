@@ -1,11 +1,13 @@
 import { sdk } from '../../sdk'
 import { i18n } from '../../i18n'
+import { listUsers } from '../../utils'
 import {
-  listUsers,
-  settingsFile,
-  withMainSub,
-  type NtfyPermission,
-} from '../../utils'
+  applyTopicGrant,
+  existingTopicSelect,
+  grantLabel,
+  newPermissionSelect,
+  permissionLabel,
+} from '../topicGrants'
 
 const { InputSpec, Value, Variants } = sdk
 
@@ -40,39 +42,16 @@ const inputSpec = InputSpec.of({
   topic: Value.union({
     name: i18n('Topic'),
     description: i18n(
-      "- Choose Existing: a topic or pattern that already has a grant\n- Enter New: any topic or pattern; * is a wildcard, so alerts_* matches every topic beginning with alerts_\n- Personal Namespace: every topic beginning with the user's name and an underscore",
+      "- Choose Existing: a topic or pattern with at least one saved grant, showing all grants for that exact entry\n- Enter New: any topic or pattern; * is a wildcard, so alerts_* matches every topic beginning with alerts_\n- Personal Namespace: every topic beginning with the user's name and an underscore",
     ),
     default: 'existing',
     variants: Variants.of({
       existing: {
         name: i18n('Choose Existing'),
         spec: InputSpec.of({
-          pattern: Value.dynamicSelect(async () => {
-            const users = await listUsers()
-            const topics = new Set<string>()
-            for (const u of users) {
-              for (const g of u.grants) topics.add(g.topic)
-            }
-            if (topics.size === 0) {
-              return {
-                name: i18n('Existing Topic'),
-                warning: i18n(
-                  'No topics have been configured yet. Switch to "Enter New" to create the first grant.',
-                ),
-                default: '_none',
-                values: { _none: i18n('No topics') } as Record<string, string>,
-                disabled: ['_none'],
-              }
-            }
-            const sorted = Array.from(topics).sort()
-            const values: Record<string, string> = {}
-            for (const t of sorted) values[t] = t
-            return {
-              name: i18n('Existing Topic'),
-              default: sorted[0],
-              values,
-            }
-          }),
+          pattern: existingTopicSelect((grants) =>
+            grants.map(grantLabel).join(', '),
+          ),
         }),
       },
       new: {
@@ -109,18 +88,11 @@ const inputSpec = InputSpec.of({
       },
     }),
   }),
-  permission: Value.select({
-    name: i18n('Permission'),
-    description: i18n(
-      '- Read & Write: subscribe and publish\n- Read Only: subscribe only\n- Write Only: publish only\n- Deny: no access, even where a broader pattern grants it',
-    ),
-    default: 'read-write',
-    values: {
-      'read-write': i18n('Read & Write — subscribe and publish'),
-      'read-only': i18n('Read Only — subscribe only'),
-      'write-only': i18n('Write Only — publish only'),
-      deny: i18n('Deny — no access'),
-    },
+  permission: newPermissionSelect({
+    'read-write': i18n('Read & Write — subscribe and publish'),
+    'read-only': i18n('Read Only — subscribe only'),
+    'write-only': i18n('Write Only — publish only'),
+    deny: i18n('Deny — no access'),
   }),
 })
 
@@ -130,7 +102,7 @@ export const grantUserTopicAccess = sdk.Action.withInput(
   async ({ effects }) => ({
     name: i18n('Grant User Topic Access'),
     description: i18n(
-      "Grant or deny a user a specific permission on a topic or pattern. Replaces any existing grant for that user/topic pair. After applying, the user's full current grant list is shown.",
+      "Grant, deny, or remove a user's permission on a topic or pattern. Removing a reservation owner's grant also removes its associated anonymous grant. After applying, the user's saved grants are shown.",
     ),
     warning: null,
     allowedStatuses: 'only-running',
@@ -142,7 +114,7 @@ export const grantUserTopicAccess = sdk.Action.withInput(
 
   async () => ({}),
 
-  async ({ effects, input }) => {
+  async ({ input }) => {
     const { username, permission } = input
 
     if (username === '_none') {
@@ -154,45 +126,8 @@ export const grantUserTopicAccess = sdk.Action.withInput(
         ? `${username}_*`
         : input.topic.value.pattern
 
-    if (topic === '_none') {
-      throw new Error(
-        i18n('No existing topics available — switch to "Enter New".'),
-      )
-    }
+    await applyTopicGrant(username, topic, permission)
 
-    await withMainSub(
-      effects,
-      'ntfy-grant-user-topic-access-sub',
-      false,
-      async (sub) => {
-        const result = await sub.exec([
-          'ntfy',
-          'access',
-          '--config',
-          settingsFile,
-          username,
-          topic,
-          permission satisfies NtfyPermission,
-        ])
-        if (result.exitCode !== 0) {
-          const detail = String(
-            result.stderr || result.stdout || 'unknown error',
-          )
-          throw new Error(
-            i18n('Failed to set topic access: ${detail}', { detail }),
-          )
-        }
-      },
-    )
-
-    const permissionLabel: Record<NtfyPermission, string> = {
-      'read-write': i18n('read & write'),
-      'read-only': i18n('read-only'),
-      'write-only': i18n('write-only'),
-      deny: i18n('denied'),
-    }
-
-    // Re-fetch so the result reflects any grants that were merged/overwritten.
     const updated = (await listUsers()).find((u) => u.username === username)
     const grants = updated?.grants ?? []
     grants.sort((a, b) => a.topic.localeCompare(b.topic))
@@ -200,11 +135,17 @@ export const grantUserTopicAccess = sdk.Action.withInput(
     return {
       version: '1',
       title: i18n('Topic Access Updated'),
-      message: i18n('user "${username}": ${perm} on "${topic}".', {
-        username,
-        perm: permissionLabel[permission as NtfyPermission],
-        topic,
-      }),
+      message:
+        permission === 'remove'
+          ? i18n('Removed the grant for user "${username}" on "${topic}".', {
+              username,
+              topic,
+            })
+          : i18n('user "${username}": ${perm} on "${topic}".', {
+              username,
+              perm: permissionLabel(permission),
+              topic,
+            }),
       result: {
         type: 'group',
         value: [
@@ -221,7 +162,7 @@ export const grantUserTopicAccess = sdk.Action.withInput(
               type: 'single' as const,
               name: g.topic,
               description: null,
-              value: g.permission,
+              value: permissionLabel(g.permission),
               masked: false,
               copyable: false,
               qr: false,

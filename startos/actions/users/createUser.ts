@@ -30,7 +30,7 @@ export const createUser = sdk.Action.withInput(
   async ({ effects }) => ({
     name: i18n('Create User'),
     description: i18n(
-      'Create a new NTFY user account. An auto-generated password is shown once; copy it before closing. The new user has no topic access until granted via "Grant User Topic Access".',
+      'Create a new NTFY user account. An auto-generated password is shown once; copy it before closing. Use Grant User Topic Access to give the new user access to private topics.',
     ),
     warning: null,
     allowedStatuses: 'only-running',

@@ -6,7 +6,7 @@
 
 ## What you get on StartOS
 
-- A self-hosted **NTFY server** exposed as the **Web UI** interface — web UI, REST API, and long-polling subscription endpoint, all on the same address.
+- A self-hosted **NTFY server** exposed as the **Web UI** interface — web UI, REST API, and long-polling subscription endpoint, all on the same address. If you only publish and subscribe directly, you can turn the web app off in **Configure**. This also turns off browser push notifications and UnifiedPush discovery; the interface is then called **API**.
 - **Authentication is required by default** and the topic ACL is deny-all: no topic is reachable until you grant access to a user or to anonymous clients.
 - A **VAPID keypair** generated at install for browser web push, so subscriptions in the web UI work as soon as you log in.
 - Actions for managing users, per-user topic grants, anonymous topic grants, and scoped publisher accounts for automation.
@@ -41,7 +41,7 @@ Your **Base URL** must be reachable from the phone and from the server that send
 
 #### General
 
-- **Configure** — self-registration on/off, per-file and total attachment size limits, per-user attachment quota, per-user daily bandwidth, message cache retention, VAPID contact email, and log level. The service restarts to apply.
+- **Configure** — web app on/off, self-registration on/off, per-file and total attachment size limits, per-user attachment quota, per-user daily bandwidth, message retention (also applies to new attachments sent without a delay), VAPID contact email, and log level. The service restarts to apply.
 - **Set Base URL** — the address NTFY puts in attachment links and web push notifications. If that address goes away, NTFY uses another HTTPS address until it returns, and a task asks you to choose again. The service restarts to apply.
 
 #### Users
@@ -49,7 +49,7 @@ Your **Base URL** must be reachable from the phone and from the server that send
 - **Create User** — create a regular (non-admin) user. The auto-generated password is shown once.
 - **Reset User Password** — rotate any user's password, including `admin`. Existing access tokens survive.
 - **Delete User** — permanently remove a regular user.
-- **Grant User Topic Access** — give a user `read-write`, `read-only`, `write-only`, or `deny` on a topic or wildcard pattern (e.g. `alerts_*`), or grant their personal `<username>_*` namespace in one click. Replaces any prior grant for that user/topic.
+- **Grant User Topic Access** — give a user `read-write`, `read-only`, `write-only`, or `deny` on a topic or wildcard pattern (e.g. `alerts_*`), or grant their personal `<username>_*` namespace in one click. Use **Choose Existing** to see the grants saved for each topic or pattern. To replace a grant, choose a **New Permission** before saving. **Remove** deletes a saved grant; other matching grants can still apply. Removing the grant for a topic's reservation owner also removes its associated anonymous grant.
 
 #### Publishers
 
@@ -62,14 +62,13 @@ Another service on your server can run both actions too, but only for its own pu
 
 #### Public access
 
-- **Set Anonymous Topic Access** — grant or deny `read-write`, `read-only`, `write-only`, or `deny` on a topic for unauthenticated clients. Use this for public broadcast topics.
+- **Set Anonymous Topic Access** — set `read-write`, `read-only`, `write-only`, or `deny` for unauthenticated clients. **Choose Existing** shows the anonymous grant saved for the exact topic or pattern. If a topic has no explicit grant, a broader wildcard can still grant access. Choose a **New Permission** before saving. **Remove** deletes the saved anonymous grant. **Deny** saves a blocking rule. Check overlapping wildcard grants before relying on it to make a topic private.
 
 #### Monitoring
 
-- **Server Stats** — version, base URL, message counts, user and publisher counts, attachment storage usage, and feature flags.
-- **Server Metrics** — Prometheus metrics: throughput, active subscribers, attachment bytes, UnifiedPush and web push delivery counters.
+- **Server Stats** — published and cached messages, open subscriptions and topics, user and publisher counts, attachment storage, and successful UnifiedPush publishes.
 
 ## Limitations
 
-- **No FCM / APNs relay.** This server does not relay through Google Firebase or Apple Push Notification service. The native Android app works reliably if you disable battery optimization for it; on iOS, the most reliable path is to open the Web UI in Safari (16.4+) and **Add to Home Screen** — that uses Apple's Web Push and delivers even when Safari is closed.
+- **No FCM / APNs relay.** This server does not relay through Google Firebase or Apple Push Notification service. The native Android app works reliably if you disable battery optimization for it; on iOS, the most reliable path is to open the Web UI in Safari (16.4+) and **Add to Home Screen** — that uses Apple's Web Push and delivers even when Safari is closed. This needs the web app turned on in **Configure**.
 - **`settings.yaml` is package-managed.** Fields the package owns are re-asserted on restart, so hand-editing those is pointless; change them through the **Configure** action. Any other ntfy setting you add by hand is left alone.

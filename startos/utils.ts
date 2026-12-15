@@ -48,9 +48,6 @@ export const withMainSub = <R>(
     fn,
   )
 
-// Only the monitoring actions authenticate against the running server; the
-// management actions drive the CLI against /data instead, which is what makes
-// them work on a wedged instance. Keep that split.
 export const adminAuth = async (): Promise<{
   baseUrl: string
   authHeader: string
@@ -65,7 +62,10 @@ export const adminAuth = async (): Promise<{
   }
 }
 
+export const anonymousUsername = '*'
+
 export type NtfyPermission = 'read-write' | 'read-only' | 'write-only' | 'deny'
+type NtfyApiPermission = Exclude<NtfyPermission, 'deny'> | 'deny-all'
 
 export type NtfyUser = {
   username: string
@@ -82,14 +82,21 @@ export const listUsers = async (): Promise<NtfyUser[]> => {
   if (!res.ok) {
     throw new Error(`Failed to list users: HTTP ${res.status}`)
   }
-  // ntfy serializes `tier` and `grants` with omitempty, so they're absent
-  // (not empty) when there are none. Normalize here so callers can always
-  // iterate `grants` and read `tier`.
-  const raw = (await res.json()) as Array<Partial<NtfyUser>>
+  const raw = (await res.json()) as Array<
+    Partial<Omit<NtfyUser, 'grants'>> & {
+      grants?: Array<{ topic: string; permission: NtfyApiPermission }>
+    }
+  >
   return raw.map((u) => ({
     username: u.username ?? '',
     role: u.role ?? 'user',
     tier: u.tier ?? '',
-    grants: u.grants ?? [],
+    grants: (u.grants ?? []).map((g) => ({
+      topic: g.topic,
+      permission: g.permission === 'deny-all' ? 'deny' : g.permission,
+    })),
   }))
 }
+
+export const isAnonymous = (u: NtfyUser): boolean =>
+  u.role === 'anonymous' || u.username === anonymousUsername
