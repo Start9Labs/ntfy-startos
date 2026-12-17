@@ -5,7 +5,7 @@ import {
   generateAdminPassword,
   settingsFile,
   uiHostId,
-  uiInterfaceId,
+  uiPort,
   withMainSub,
 } from '../../utils'
 
@@ -87,24 +87,15 @@ export const provisionPublisher = sdk.Action.withInput(
     const username = `pkg_${packageId}`
     const label = `startos:${packageId}`
 
-    // The service's own LXC-bridge (lxcbr0) URL for its `ui` interface — the
-    // address dependents publish to over the internal network. Replaces the
-    // retired `ntfy.startos` DNS name.
-    const publishUrl = await sdk.host
-      .getOwn(effects, uiHostId, (host) => {
-        const iface =
-          host &&
-          Object.values(host.bindings)
-            .flatMap((b) => Object.values(b.interfaces))
-            .find((i) => i.id === uiInterfaceId)
-        return iface
-          ? iface.addressInfo
-              .filter({ kind: 'bridge', predicate: (h) => !h.ssl })
-              .format('urlstring')[0]
-          : undefined
+    // The publisher URL is for services on this server's bridge.
+    const publishAddress = await sdk.host
+      .getBridgeAddress(effects, {
+        hostId: uiHostId,
+        internalPort: uiPort,
+        ssl: false,
       })
       .once()
-    if (!publishUrl) {
+    if (!publishAddress) {
       throw new Error(
         i18n('NTFY is not yet reachable on the internal network.'),
       )
@@ -187,7 +178,7 @@ export const provisionPublisher = sdk.Action.withInput(
             type: 'single',
             name: i18n('publishUrl'),
             description: null,
-            value: publishUrl,
+            value: `http://${publishAddress}`,
             masked: false,
             copyable: true,
             qr: false,

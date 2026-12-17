@@ -55,7 +55,7 @@ Your **Base URL** must be reachable from the phone and from the server that send
 
 A "publisher" here is a scoped, write-only automation account (`pkg_<id>`) for handing credentials to a script or another service without sharing a regular login.
 
-- **Provision Publisher** — mint a publisher with write access to a single topic. Returns the publish URL, an access token, the topic, and the username — hand these to the caller.
+- **Provision Publisher** — mint a publisher with write access to a single topic. Returns a publish URL, an access token, the topic, and the username. Use the returned URL for services on this server. For a tool outside StartOS, keep the token and use an NTFY address the tool can reach.
 - **Revoke Publisher** — delete a provisioned publisher; its token and topic grant go with it.
 
 Another service on your server can run both actions too, but only for its own publisher.
