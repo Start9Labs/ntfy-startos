@@ -14,7 +14,7 @@ export const manifest = setupManifest({
   images: {
     main: {
       source: {
-        dockerTag: 'binwiederhier/ntfy:v2.38.4',
+        dockerTag: 'binwiederhier/ntfy:v2.39.0',
       },
       arch: ['x86_64', 'aarch64'],
     },
